@@ -1,9 +1,13 @@
-export default function Logo({ className = 'h-7 w-7' }: { className?: string }) {
+/* eslint-disable @next/next/no-img-element */
+export default function Logo({ className = 'h-8 w-8' }: { className?: string }) {
+  // A tiny static asset; next/image would add nothing at this size.
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="var(--brand)" />
-      <circle cx="16" cy="13.5" r="4.6" fill="var(--brand-fg)" />
-      <path d="M13.6 16.5h4.8l1.6 8h-8l1.6-8Z" fill="var(--brand-fg)" />
-    </svg>
+    <img
+      src="/logo.png"
+      alt=""
+      width={32}
+      height={32}
+      className={`${className} rounded-lg`}
+    />
   );
 }

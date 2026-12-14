@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
-import RotatingQr from './RotatingQr';
+import dynamic from 'next/dynamic';
 import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiLock, FiSmartphone } from 'react-icons/fi';
 import NumberStepper from './NumberStepper';
+import Options from './Options';
 import DurationField, { describeMinutes } from './DurationField';
 import { MAX_EXPIRY_MINUTES, MAX_VIEWS } from '@/shared/dto/message.dto';
 import Spinner from './Spinner';
@@ -13,6 +14,9 @@ import { encryptForSharing } from '@/lib/crypto-client';
 import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 
+
+// The QR library is only needed if the user asks for a QR code.
+const RotatingQr = dynamic(() => import('./RotatingQr'), { ssr: false });
 
 export default function CreateForm() {
   const [text, setText] = useState('');
@@ -90,7 +94,7 @@ export default function CreateForm() {
           </span>
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Link ready</h2>
-            <p className="text-sm text-muted">Send it to one person.</p>
+            <p className="text-sm text-muted">Send it to one person. Don’t open it yourself.</p>
           </div>
         </div>
 
@@ -122,10 +126,6 @@ export default function CreateForm() {
           <li className="flex items-center gap-3">
             <FiClock className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             Deleted by {expires}
-          </li>
-          <li className="flex items-center gap-3 text-danger">
-            <FiAlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Don’t open it yourself. That uses up a view.
           </li>
         </ul>
 
@@ -195,9 +195,16 @@ export default function CreateForm() {
         </p>
       )}
 
-      <div className="space-y-6">
+      <Options
+        invalid={minutes === null}
+        summary={
+          minutes === null
+            ? 'Check the time'
+            : `Deletes after ${maxView} ${maxView === 1 ? 'view' : 'views'} or ${describeMinutes(minutes)}`
+        }
+      >
         <NumberStepper
-          label="Delete after"
+          label="Views"
           value={maxView}
           onChange={setMaxView}
           min={1}
@@ -205,18 +212,13 @@ export default function CreateForm() {
           suffix={(n) => (n === 1 ? 'view' : 'views')}
         />
         <DurationField
-          label="Or after this long"
+          label="Time limit"
           initialMinutes={60 * 24}
           min={1}
           max={MAX_EXPIRY_MINUTES}
           onChange={setMinutes}
         />
-        <p className="text-sm text-muted" aria-live="polite">
-          {minutes === null
-            ? 'Fix the time above to continue.'
-            : `Gone after ${maxView} ${maxView === 1 ? 'view' : 'views'} or ${describeMinutes(minutes)}, whichever comes first.`}
-        </p>
-      </div>
+      </Options>
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}

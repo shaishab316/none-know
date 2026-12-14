@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { FiArrowRight, FiLock, FiSend, FiUnlock } from 'react-icons/fi';
+import { FiArrowRight } from 'react-icons/fi';
 import CreateInbox from '@/components/inbox/CreateInbox';
 
 export const metadata: Metadata = {
@@ -10,70 +10,39 @@ export const metadata: Metadata = {
   alternates: { canonical: '/inbox' },
 };
 
-const STEPS = [
-  { icon: FiLock, title: 'Lock', text: 'Pick a password or passkey.' },
-  { icon: FiSend, title: 'Share', text: 'Send the link. They write, encrypted to your key.' },
-  { icon: FiUnlock, title: 'Unlock', text: 'Read it on your device. Nobody else can.' },
-];
-
 export default function InboxPage() {
   return (
-    <section className="mx-auto grid max-w-5xl gap-14 px-5 pb-8 pt-14 sm:px-8 lg:grid-cols-[1fr_26rem] lg:gap-20 lg:pt-24">
+    <section className="mx-auto grid max-w-5xl gap-14 px-5 pb-8 pt-14 sm:px-8 lg:grid-cols-[1fr_26rem] lg:items-center lg:gap-20 lg:pt-24">
       <div>
         <h1
           className="rise text-balance text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl"
           style={{ '--i': 0 } as React.CSSProperties}
         >
-          Receive a password only you can open.
+          Receive a secret only you can open.
         </h1>
         <p
           className="rise mt-6 max-w-md text-lg leading-relaxed text-muted"
           style={{ '--i': 1 } as React.CSSProperties}
         >
-          A private inbox for clients and teammates. Locked by your password or
+          Make an inbox, share its link, and unlock it with your password or
           passkey.
         </p>
-
-        <ol className="mt-10 space-y-5">
-          {STEPS.map(({ icon: Icon, title, text }, i) => (
-            <li
-              key={title}
-              className="rise flex items-center gap-4"
-              style={{ '--i': i + 2 } as React.CSSProperties}
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <p>
-                <span className="font-medium">{title}.</span>{' '}
-                <span className="text-muted">{text}</span>
-              </p>
-            </li>
-          ))}
-        </ol>
-
-        <p
-          className="rise mt-12 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm"
-          style={{ '--i': 5 } as React.CSSProperties}
-        >
-          <Link href="/" className="group inline-flex items-center gap-2 font-medium text-brand">
+        <p className="rise mt-10" style={{ '--i': 2 } as React.CSSProperties}>
+          <Link
+            href="/"
+            className="group inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand"
+          >
             Just sending? Use a one-time link
             <FiArrowRight
               className="h-4 w-4 transition-transform group-hover:translate-x-1"
               aria-hidden="true"
             />
           </Link>
-          <Link
-            href="/security#inbox"
-            className="text-muted underline-offset-4 hover:text-fg hover:underline"
-          >
-            How it’s protected
-          </Link>
         </p>
       </div>
 
       <div
-        className="rise self-start rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8"
+        className="rise rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8"
         style={{ '--i': 2 } as React.CSSProperties}
       >
         <CreateInbox />

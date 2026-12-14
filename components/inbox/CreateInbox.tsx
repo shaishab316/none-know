@@ -5,6 +5,7 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
 import NumberStepper from '@/components/NumberStepper';
+import Options from '@/components/Options';
 import DurationField, { describeMinutes } from '@/components/DurationField';
 import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
 import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
@@ -186,19 +187,16 @@ export default function CreateInbox() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-8">
-      <Segmented
-        legend="Lock it with"
-        options={[
-          { label: 'Password', value: 'password' as const },
-          ...(supportsPasskey ? [{ label: 'Passkey', value: 'passkey' as const }] : []),
-        ]}
-        value={method}
-        onChange={setMethod}
-      />
-      {!supportsPasskey && (
-        <p className="-mt-5 text-xs text-muted">
-          Passkeys aren’t supported in this browser.
-        </p>
+      {supportsPasskey && (
+        <Segmented
+          legend="Lock it with"
+          options={[
+            { label: 'Password', value: 'password' as const },
+            { label: 'Passkey', value: 'passkey' as const },
+          ]}
+          value={method}
+          onChange={setMethod}
+        />
       )}
 
       {method === 'password' ? (
@@ -281,7 +279,14 @@ export default function CreateInbox() {
         </p>
       )}
 
-      <div className="space-y-6">
+      <Options
+        invalid={expires === null}
+        summary={
+          expires === null
+            ? 'Check the time'
+            : `Closes after ${limit} ${limit === 1 ? 'message' : 'messages'} or ${describeMinutes(expires)}`
+        }
+      >
         <DurationField
           label="Stays open for"
           initialMinutes={60 * 24 * 7}
@@ -290,19 +295,14 @@ export default function CreateInbox() {
           onChange={setExpires}
         />
         <NumberStepper
-          label="Accepts up to"
+          label="Messages"
           value={limit}
           onChange={setLimit}
           min={1}
           max={MAX_INBOX_MESSAGES}
           suffix={(n) => (n === 1 ? 'message' : 'messages')}
         />
-        <p className="text-sm text-muted" aria-live="polite">
-          {expires === null
-            ? 'Fix the time above to continue.'
-            : `Closes after ${limit} ${limit === 1 ? 'message' : 'messages'} or ${describeMinutes(expires)}.`}
-        </p>
-      </div>
+      </Options>
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}

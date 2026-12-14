@@ -1,38 +1,38 @@
 @import 'tailwindcss';
 
-/* Warm paper neutrals, one deep-green accent. Contrast checked for AA. */
+/* Cool neutrals with one blue accent that matches the logo. */
 :root {
   color-scheme: light dark;
-  --bg: #f5f3ee;
-  --surface: #fffdf9;
-  --surface-2: #edeae3;
-  --line: #dcd7cc;
-  --fg: #1a1814;
-  --muted: #5c564c;
-  --brand: #1b6b45;
-  --brand-hover: #14573a;
-  --brand-soft: #e3f0e8;
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #eceff6;
+  --line: #dde2ee;
+  --fg: #0e1526;
+  --muted: #546079;
+  --brand: #1d4ed8;
+  --brand-hover: #1e40af;
+  --brand-soft: #e6edfd;
   --brand-fg: #ffffff;
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
-  --ring: #1b6b45;
+  --ring: #1d4ed8;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12110f;
-    --surface: #1a1916;
-    --surface-2: #232119;
-    --line: #34312a;
-    --fg: #f1eee7;
-    --muted: #a39d90;
-    --brand: #5ccf8f;
-    --brand-hover: #7fdfa9;
-    --brand-soft: #16281e;
-    --brand-fg: #08210f;
+    --bg: #0b1325;
+    --surface: #111b31;
+    --surface-2: #18243f;
+    --line: #263454;
+    --fg: #e8eefb;
+    --muted: #98a8c6;
+    --brand: #5eb6ff;
+    --brand-hover: #8dccff;
+    --brand-soft: #112a4a;
+    --brand-fg: #04162b;
     --danger: #ff8a80;
-    --danger-soft: #2e1815;
-    --ring: #5ccf8f;
+    --danger-soft: #34181a;
+    --ring: #5eb6ff;
   }
 }
 
@@ -59,10 +59,6 @@
   --radius-xl: 0.625rem;
   --radius-2xl: 0.875rem;
   --shadow-sm: 0 1px 0 rgb(0 0 0 / 0.03), 0 1px 2px rgb(0 0 0 / 0.04);
-}
-
-html {
-  scroll-behavior: smooth;
 }
 
 body {
@@ -138,10 +134,10 @@ a[class*='bg-brand']:active {
 
 /* ---------- View transitions (route changes) ---------- */
 ::view-transition-old(root) {
-  animation: 140ms ease-out both vt-out;
+  animation: 80ms linear both vt-out;
 }
 ::view-transition-new(root) {
-  animation: 220ms ease-out 60ms both vt-in;
+  animation: 120ms ease-out both vt-in;
 }
 @keyframes vt-out {
   to {
@@ -151,14 +147,10 @@ a[class*='bg-brand']:active {
 @keyframes vt-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
   *,
   ::before,
   ::after {
