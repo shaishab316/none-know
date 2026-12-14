@@ -11,20 +11,23 @@ Share sensitive information safely. Messages are encrypted and automatically del
 
 ## Features
 
-- End-to-end encrypted messages
-- Self-destruct after a set number of views
-- Optional expiration time (minutes / hours / days)
-- No account required
-- Clean and simple interface
+- Zero-knowledge: AES-256-GCM encryption happens in the browser; the key lives only in the URL `#fragment`
+- Self-destruct after N views (atomic, race-free) or after 5 min – 30 days
+- No account, no cookies, no ads
+- **Secure Inbox** (`/inbox`): receive secrets via public-key encryption (ECDH P-256 + HKDF + AES-256-GCM). Private key wrapped by private-link secret + password (PBKDF2) or passkey (WebAuthn PRF); sender verifies a pinned key fingerprint
+- Rotating single-use QR handoff for sharing links to phones
+- Cookieless Vercel Web Analytics, never loaded on `/read/*`, URLs stripped of query/hash
+- Strict nonce-based CSP, no-referrer, HSTS, no-store on secret pages
+- SEO/AI-discovery: sitemap, robots, JSON-LD, `llms.txt`
 
 ---
 
 ## Tech Stack
 
-- **Framework**: Next.js 15 (App Router)
+- **Framework**: Next.js 16 (App Router)
 - **API**: tRPC
 - **Database**: MongoDB + Mongoose
-- **Encryption**: Node.js Crypto
+- **Encryption**: Web Crypto API (AES-256-GCM, in the browser)
 - **Styling**: Tailwind CSS
 - **Icons**: React Icons
 
@@ -51,6 +54,8 @@ Create a `.env.local` file in the root:
 
 ```env
 MONGODB_URI=your_mongodb_connection_string
+TURNSTILE_SECRET_KEY=your_cloudflare_turnstile_secret
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=your_cloudflare_turnstile_site_key
 ```
 
 ### 4. Run the development server
@@ -82,11 +87,13 @@ none-know/
 
 ## How it works
 
-1. User creates a message and sets optional view limit / expiration.
-2. Message is encrypted on the server and stored in MongoDB.
-3. A unique link is generated containing the message ID and decryption key.
-4. When someone opens the link, the message is decrypted and the view count is increased.
-5. Message is automatically deleted when the view limit is reached or it expires.
+1. The browser generates a random AES-256 key and encrypts the message locally.
+2. Only the ciphertext is sent to the server and stored under a random 128-bit ID.
+3. The link is `/read/<id>#<key>`. Browsers never send the `#fragment`, so the server never sees the key.
+4. The recipient clicks **Reveal**; the server atomically counts the view and returns the ciphertext; the browser decrypts it.
+5. The record is deleted when the view limit or expiry is reached.
+
+See `/security` on the site for the full threat model and limitations.
 
 ---
 

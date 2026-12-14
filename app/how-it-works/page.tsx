@@ -1,154 +1,104 @@
-'use client';
-
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import {
-  FiShield,
-  FiLock,
-  FiEyeOff,
-  FiKey,
-  FiShare2,
-  FiCheckCircle,
-} from 'react-icons/fi';
-import { TbFlameFilled } from 'react-icons/tb';
+import { FiKey, FiShare2, FiTrash2, FiLock, FiEyeOff, FiUserX } from 'react-icons/fi';
+import Faq from '@/components/Faq';
+
+export const metadata: Metadata = {
+  title: 'How NoneKnow works: zero-knowledge, self-destructing messages',
+  description:
+    'Learn how NoneKnow encrypts your message in the browser with AES-256-GCM, keeps the key in the URL fragment, and deletes the data after reading.',
+  alternates: { canonical: '/how-it-works' },
+};
+
+const STEPS = [
+  {
+    icon: FiKey,
+    title: 'Your browser encrypts the message',
+    text: 'When you press “Create secret link”, your browser generates a random 256-bit key and encrypts the message with AES-256-GCM using the standard Web Crypto API. This happens before any network request.',
+  },
+  {
+    icon: FiShare2,
+    title: 'The key stays in the link’s # fragment',
+    text: 'Only the unreadable ciphertext is uploaded. The key is appended to the link after a # (for example /read/abc#key). Browsers never include the fragment in requests, so our servers, logs and database never contain it.',
+  },
+  {
+    icon: FiLock,
+    title: 'The recipient decrypts locally',
+    text: 'Opening the link shows a “Reveal message” button. Only when they click it does their browser fetch the ciphertext and decrypt it on their device with the key from the fragment.',
+  },
+  {
+    icon: FiTrash2,
+    title: 'The data is destroyed',
+    text: 'Each reveal is counted atomically on the server. When the view limit is hit, or the expiry passes (5 minutes to 30 days), the ciphertext is deleted permanently.',
+  },
+];
+
+const BENEFITS = [
+  { icon: FiEyeOff, title: 'Database leak? Nothing to read', text: 'Stored data is ciphertext without keys. A breach reveals nothing useful.' },
+  { icon: FiTrash2, title: 'No copies left in chat history', text: 'Slack, email and WhatsApp keep messages for years. A one-time link doesn’t.' },
+  { icon: FiUserX, title: 'No account, no profile', text: 'There is nobody to track. No sign-up, no cookies.' },
+];
 
 export default function HowItWorksPage() {
   return (
-    <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 py-12">
-      <div className="w-full max-w-2xl space-y-8">
-        {/* How It Works (Step-by-step) */}
-        <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-6">
-          <h2 className="text-sm font-semibold text-gray-900 border-b border-gray-100 pb-3">
-            How It Works
-          </h2>
+    <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+        How NoneKnow works
+      </h1>
+      <p className="mt-4 text-lg leading-relaxed text-muted">
+        NoneKnow is built so that you don’t have to trust us. We can’t read your
+        messages, because we never receive the key.
+      </p>
 
-          <div className="space-y-6">
-            {/* Step 1 */}
-            <div className="flex gap-4 items-start">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-700 font-semibold text-sm flex items-center justify-center shrink-0 mt-0.5">
-                1
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                  <FiKey className="w-4 h-4 text-blue-600" />
-                  Local Encryption in Your Browser
-                </h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  When you write a message, your browser generates a secret
-                  decryption key. Your message is encrypted right inside your
-                  browser <strong>before</strong> anything is sent over the
-                  internet.
-                </p>
-              </div>
+      <ol className="mt-10 space-y-4">
+        {STEPS.map(({ icon: Icon, title, text }, i) => (
+          <li key={title} className="flex gap-4 rounded-2xl border border-line bg-surface p-5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-semibold">
+                {i + 1}. {title}
+              </h2>
+              <p className="mt-1 leading-relaxed text-muted">{text}</p>
             </div>
+          </li>
+        ))}
+      </ol>
 
-            {/* Step 2 */}
-            <div className="flex gap-4 items-start">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-700 font-semibold text-sm flex items-center justify-center shrink-0 mt-0.5">
-                2
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                  <FiShare2 className="w-4 h-4 text-blue-600" />
-                  Key Lives Only in the Link Hash (`#`)
-                </h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  The link you receive contains the decryption key after the `#`
-                  symbol (e.g.{' '}
-                  <code className="bg-gray-100 px-1 py-0.5 rounded text-gray-700 font-mono">
-                    /read/123#key
-                  </code>
-                  ). Web browsers{' '}
-                  <strong>never send the hash fragment to servers</strong>, so
-                  our server stores only unreadable ciphertext.
-                </p>
-              </div>
-            </div>
+      <h2 className="mt-14 text-2xl font-bold tracking-tight">Why use it</h2>
+      <ul className="mt-6 grid gap-4 sm:grid-cols-3">
+        {BENEFITS.map(({ icon: Icon, title, text }) => (
+          <li key={title} className="rounded-2xl border border-line bg-surface p-5">
+            <Icon className="h-5 w-5 text-brand" aria-hidden="true" />
+            <h3 className="mt-3 font-semibold">{title}</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p>
+          </li>
+        ))}
+      </ul>
 
-            {/* Step 3 */}
-            <div className="flex gap-4 items-start">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-700 font-semibold text-sm flex items-center justify-center shrink-0 mt-0.5">
-                3
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                  <TbFlameFilled className="w-4 h-4 text-blue-600" />
-                  Self-Destructs Upon Reading
-                </h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  When the recipient opens the link, their browser fetches the
-                  encrypted payload and decrypts it locally. Once the view limit
-                  or expiration time is reached, the encrypted message is
-                  deleted forever.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div className="mt-14 rounded-2xl bg-brand-soft p-6">
+        <h2 className="text-lg font-semibold">Verify it yourself</h2>
+        <p className="mt-1 text-muted">
+          Open your browser’s Network tab while creating a message. You’ll see
+          only ciphertext leave your device. The code is open source, and our{' '}
+          <Link href="/security" className="font-medium text-brand underline">
+            security page
+          </Link>{' '}
+          lists exactly what we store and the limits of this model.
+        </p>
+      </div>
 
-        {/* Why Should You Use It? (Human Benefits) */}
-        <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-6">
-          <h2 className="text-sm font-semibold text-gray-900 border-b border-gray-100 pb-3">
-            Why Use It?
-          </h2>
+      <h2 className="mb-6 mt-14 text-2xl font-bold tracking-tight">FAQ</h2>
+      <Faq />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Benefit 1 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-green-100 text-green-600 flex items-center justify-center">
-                <FiLock className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                Zero-Knowledge Privacy
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Even if our database were leaked, no one could read your
-                messages because we don&apos;t hold the decryption keys.
-              </p>
-            </div>
-
-            {/* Benefit 2 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-                <FiEyeOff className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                No Chat Logs or Backups
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Sending sensitive information via Slack, Email, or WhatsApp
-                leaves it stored indefinitely in message backups.
-              </p>
-            </div>
-
-            {/* Benefit 3 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center">
-                <TbFlameFilled className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                Total Control & Burn Limits
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Set exact constraints: burn after 1 view, set a timer (e.g. 1
-                hour), or auto-expire without worries.
-              </p>
-            </div>
-
-            {/* Benefit 4 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
-                <FiCheckCircle className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                No Account Required
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                No signups, no email tracking, no personal information needed.
-                Completely anonymous by design.
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="mt-12 text-center">
+        <Link
+          href="/"
+          className="inline-flex min-h-14 items-center rounded-xl bg-brand px-8 text-base font-semibold text-brand-fg hover:bg-brand-hover"
+        >
+          Create a secret link, free
+        </Link>
       </div>
     </main>
   );

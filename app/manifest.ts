@@ -1,0 +1,14 @@
+import type { MetadataRoute } from 'next';
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: 'NoneKnow — Self-destructing encrypted messages',
+    short_name: 'NoneKnow',
+    description: 'Free, open-source, zero-knowledge one-time secret links.',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#0b1017',
+    theme_color: '#0f766e',
+    icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+  };
+}

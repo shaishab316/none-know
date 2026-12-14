@@ -1,0 +1,41 @@
+import { z } from 'zod';
+import { MAX_EXPIRY_MINUTES } from './message.dto';
+
+const b64u = (min: number, max: number) =>
+  z
+    .string()
+    .min(min)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Must be base64url');
+
+export const InboxIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+export const AuthTokenSchema = b64u(43, 43); // 32 bytes
+export const SubmissionIdSchema = z.string().regex(/^[a-f0-9]{24}$/);
+
+/** Raw uncompressed P-256 point: 65 bytes → 87 base64url chars. */
+export const PublicKeySchema = b64u(87, 87);
+
+export const MAX_INBOX_MESSAGES = 25;
+export const MIN_PASSWORD_LENGTH = 12;
+
+export const CreateInboxSchema = z.object({
+  publicKey: PublicKeySchema,
+  // pkcs8 private key wrapped with AES-GCM (iv || ciphertext || tag)
+  wrappedPrivateKey: b64u(100, 600),
+  method: z.enum(['password', 'passkey']),
+  // PBKDF2 salt (password) or WebAuthn PRF salt (passkey)
+  salt: b64u(22, 86),
+  iterations: z.number().int().min(100_000).max(5_000_000),
+  credentialId: b64u(1, 1400).optional(),
+  authToken: AuthTokenSchema,
+  expiresInMinutes: z.number().int().min(60).max(MAX_EXPIRY_MINUTES),
+  maxMessages: z.number().int().min(1).max(MAX_INBOX_MESSAGES),
+  captchaToken: z.string().min(1).max(4096),
+});
+
+export const SubmitSchema = z.object({
+  id: InboxIdSchema,
+  ephemeralPublicKey: PublicKeySchema,
+  cipher: b64u(38, 80_000),
+  captchaToken: z.string().min(1).max(4096),
+});

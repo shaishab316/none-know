@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { router, publicProcedure } from '@/server/trpc';
-import { CreateMessageSchema } from '@/shared/dto/message.dto';
+import { CreateMessageSchema, MessageIdSchema } from '@/shared/dto/message.dto';
 import { connectDB } from '@/lib/db';
 import Message from '@/models/Message';
 import { verifyCaptcha } from '@/lib/captcha';
@@ -30,67 +30,59 @@ export const messageRouter = router({
       const message = await Message.create({
         cipher: input.cipher,
         maxView: input.maxView,
-        ttl: input.ttl ? new Date(input.ttl) : undefined,
+        ttl: new Date(Date.now() + input.expiresInMinutes * 60_000),
       });
 
       return {
-        _id: message._id.toString(),
+        id: message._id,
         maxView: message.maxView,
         ttl: message.ttl,
       };
     }),
 
-  getAndBurn: publicProcedure
-    .input(
-      z.object({
-        id: z.string(),
-      }),
-    )
-    .query(async ({ input }) => {
-      const { id } = input;
-
+  /**
+   * Fetches the cipher text and counts the view. This is a *mutation* (POST)
+   * on purpose: it changes state, so link previews, prefetchers and caches
+   * must never be able to trigger it.
+   */
+  reveal: publicProcedure
+    .input(z.object({ id: MessageIdSchema }))
+    .mutation(async ({ input }) => {
       await connectDB();
-      const message = await Message.findById(id);
+      const now = new Date();
 
-      if (!message) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Message not found',
-        });
-      }
-
-      if (
-        (message.ttl && new Date() > new Date(message.ttl)) ||
-        (message.maxView && message.currentViewCount >= message.maxView)
-      ) {
-        await Message.findByIdAndDelete(id);
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'Message expired or view limit reached',
-        });
-      }
-
-      const updatedMessage = await Message.findByIdAndUpdate(
-        id,
+      // One atomic step: check expiry + view limit and count the view. Two
+      // simultaneous readers can never both get the last view.
+      const message = await Message.findOneAndUpdate(
+        {
+          _id: input.id,
+          ttl: { $gt: now },
+          $expr: { $lt: ['$currentViewCount', '$maxView'] },
+        },
         { $inc: { currentViewCount: 1 } },
         { returnDocument: 'after' },
       );
 
-      if (
-        updatedMessage?.maxView &&
-        updatedMessage.currentViewCount >= updatedMessage.maxView
-      ) {
-        await Message.findByIdAndDelete(id);
+      if (!message) {
+        // Same answer for "never existed", "expired" and "already read".
+        await Message.deleteOne({ _id: input.id, ttl: { $lte: now } });
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Message not available',
+        });
+      }
+
+      const viewsRemaining = Math.max(
+        0,
+        message.maxView - message.currentViewCount,
+      );
+      if (viewsRemaining === 0) {
+        await Message.deleteOne({ _id: input.id });
       }
 
       return {
         cipher: message.cipher,
-        viewsRemaining: message.maxView
-          ? Math.max(
-              0,
-              message.maxView - (updatedMessage?.currentViewCount ?? 1),
-            )
-          : null,
+        viewsRemaining,
         ttl: message.ttl,
       };
     }),

@@ -1,24 +1,47 @@
 'use client';
 
-import { use, useEffect, useState, useSyncExternalStore } from 'react';
-import { FiCopy, FiCheck } from 'react-icons/fi';
+import { use, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { FiCheck, FiCopy, FiEye, FiAlertTriangle, FiClock } from 'react-icons/fi';
 import { trpc } from '@/utils/trpc';
 import { decryptFromSharing } from '@/lib/crypto-client';
 
-// The key is read from the hash fragment, which browsers never send to the
-// server — so the server cannot decrypt the cipher text it stores.
+// The key lives in the #fragment, which browsers never send to any server.
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
   return () => window.removeEventListener('hashchange', onChange);
 }
+const getHashKey = () => window.location.hash.replace(/^#/, '');
+const getServerHashKey = () => null;
 
-function getHashKey(): string {
-  return window.location.hash.replace(/^#/, '');
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center px-4 py-12">
+      <div className="w-full rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
+        {children}
+      </div>
+    </main>
+  );
 }
 
-function getServerHashKey(): null {
-  return null;
+function Problem({ title, text }: { title: string; text: string }) {
+  return (
+    <Shell>
+      <div className="text-center">
+        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft text-danger">
+          <FiAlertTriangle className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="mt-2 text-muted">{text}</p>
+        <Link
+          href="/"
+          className="mt-6 inline-flex min-h-12 items-center rounded-lg bg-brand px-5 font-semibold text-brand-fg hover:bg-brand-hover"
+        >
+          Create your own secret link
+        </Link>
+      </div>
+    </Shell>
+  );
 }
 
 export default function ReadMessagePage({
@@ -27,181 +50,152 @@ export default function ReadMessagePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-
-  const key = useSyncExternalStore(
-    subscribeToHash,
-    getHashKey,
-    getServerHashKey,
-  );
+  const hashKey = useSyncExternalStore(subscribeToHash, getHashKey, getServerHashKey);
 
   const [message, setMessage] = useState<string | null>(null);
-  const [decryptFailed, setDecryptFailed] = useState(false);
+  const [meta, setMeta] = useState<{ viewsRemaining: number; ttl: string } | null>(null);
+  const [failure, setFailure] = useState<'gone' | 'key' | null>(null);
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const { data, isLoading, error } = trpc.message.getAndBurn.useQuery(
-    { id },
-    {
-      enabled: Boolean(key),
-      refetchOnWindowFocus: false,
-      retry: false,
-    },
-  );
+  const reveal = trpc.message.reveal.useMutation();
 
-  // Decrypt locally once the cipher text arrives.
-  useEffect(() => {
-    if (!data || !key) return;
+  async function onReveal() {
+    if (!hashKey || busy) return;
+    setBusy(true);
+    try {
+      const res = await reveal.mutateAsync({ id });
+      try {
+        const text = await decryptFromSharing(res.cipher, hashKey);
+        setMessage(text);
+        setMeta({ viewsRemaining: res.viewsRemaining, ttl: String(res.ttl) });
+        // Remove the key from the address bar so it doesn't linger on screen
+        // or get picked up by extensions after the message is revealed.
+        history.replaceState(null, '', window.location.pathname);
+      } catch {
+        setFailure('key');
+      }
+    } catch {
+      setFailure('gone');
+    } finally {
+      setBusy(false);
+    }
+  }
 
-    let cancelled = false;
-
-    decryptFromSharing(data.cipher, key)
-      .then((text) => {
-        if (!cancelled) setMessage(text);
-      })
-      .catch(() => {
-        if (!cancelled) setDecryptFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [data, key]);
-
-  const handleCopy = () => {
+  async function copy() {
     if (!message) return;
-    navigator.clipboard.writeText(message);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* clipboard blocked: the text is still selectable */
+    }
+  }
 
-  if (key === null || (Boolean(key) && isLoading)) {
+  if (hashKey === null) {
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <p className="text-gray-500 text-sm">Loading message…</p>
-      </main>
+      <Shell>
+        <p className="text-center text-muted">Loading…</p>
+      </Shell>
     );
   }
 
-  if (!key) {
+  if (failure === 'gone') {
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-xl p-8 text-center">
-          <h1 className="text-lg font-semibold text-gray-900 mb-2">
-            Could not decrypt message
-          </h1>
-          <p className="text-sm text-gray-500 mb-6">
-            The link is missing its decryption key.
+      <Problem
+        title="This message is gone"
+        text="It was already read, has expired, or never existed. For your safety, secret links work only as many times as the sender allowed."
+      />
+    );
+  }
+
+  if (failure === 'key') {
+    return (
+      <Problem
+        title="This link is incomplete"
+        text="The decryption key is missing or damaged, so the message can’t be unlocked. Ask the sender for the full link. Copy everything, including the part after the #."
+      />
+    );
+  }
+
+  if (message !== null && meta) {
+    const lastView = meta.viewsRemaining === 0;
+    return (
+      <Shell>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-lg font-semibold">Your secret message</h1>
+          <button
+            type="button"
+            onClick={copy}
+            className="flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2"
+          >
+            {copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+
+        <div className="mt-4 max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface-2 p-4 text-[15px] leading-relaxed">
+          {message}
+        </div>
+
+        <div
+          className={`mt-4 flex items-start gap-2 rounded-lg p-3 text-sm ${lastView ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'}`}
+        >
+          <FiClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>
+            {lastView
+              ? 'This message has now been destroyed. Copy it before you leave. It can’t be shown again.'
+              : `${meta.viewsRemaining} more view${meta.viewsRemaining === 1 ? '' : 's'} allowed. Destroyed on ${new Date(meta.ttl).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} at the latest.`}
           </p>
+        </div>
+
+        <div className="mt-6 flex flex-col items-start justify-between gap-3 border-t border-line pt-5 sm:flex-row sm:items-center">
+          <p className="text-sm text-muted">Need to send a secret back?</p>
           <Link
             href="/"
-            className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md text-sm transition-colors"
+            className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover"
           >
-            Create a secret message
+            Create a secret link
           </Link>
         </div>
-      </main>
+      </Shell>
     );
   }
 
-  if (decryptFailed || error) {
+  if (!hashKey) {
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-xl p-8 text-center">
-          <h1 className="text-lg font-semibold text-gray-900 mb-2">
-            {decryptFailed
-              ? 'Could not decrypt message'
-              : 'Message not available'}
-          </h1>
-          <p className="text-sm text-gray-500 mb-6">
-            {decryptFailed
-              ? 'The decryption key in this link is invalid.'
-              : 'It may have expired or already been viewed.'}
-          </p>
-          <Link
-            href="/"
-            className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md text-sm transition-colors"
-          >
-            Create a secret message
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
-  if (!message) {
-    return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <p className="text-gray-500 text-sm">Decrypting…</p>
-      </main>
+      <Problem
+        title="This link is incomplete"
+        text="The decryption key is missing. Ask the sender for the full link. Copy everything, including the part after the #."
+      />
     );
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-white border border-gray-200 rounded-xl shadow-sm">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-          <h1 className="text-base font-semibold text-gray-900">
-            Secret Message
-          </h1>
-
-          <button
-            onClick={handleCopy}
-            className="p-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-800"
-            title={copied ? 'Copied!' : 'Copy message'}
-          >
-            {copied ? (
-              <FiCheck className="w-5 h-5 text-green-600" />
-            ) : (
-              <FiCopy className="w-5 h-5" />
-            )}
-          </button>
-        </div>
-
-        {/* Message */}
-        <div className="px-6 py-6">
-          <div className="text-gray-800 text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {message}
-          </div>
-        </div>
-
-        {/* Info */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 text-sm text-gray-600 flex justify-between">
-          <span>
-            Views left:{' '}
-            <strong className="text-gray-900">
-              {data?.viewsRemaining === null
-                ? 'Unlimited'
-                : data?.viewsRemaining}
-            </strong>
-          </span>
-          <span>
-            Expires:{' '}
-            <strong className="text-gray-900">
-              {data?.ttl
-                ? new Date(data.ttl).toLocaleString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : 'Never'}
-            </strong>
-          </span>
-        </div>
-
-        {/* Simple Motivation Banner */}
-        <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-4">
-          <p className="text-xs text-gray-500">
-            Need to reply or send a private note?
-          </p>
-          <Link
-            href="/"
-            className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3.5 py-2 rounded-md transition-colors whitespace-nowrap"
-          >
-            Create message
-          </Link>
-        </div>
+    <Shell>
+      <div className="text-center">
+        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
+          <FiEye className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <h1 className="text-xl font-semibold">Someone sent you a secret</h1>
+        <p className="mt-2 text-muted">
+          It is encrypted and will be shown on this device only. Once opened,
+          it may be destroyed and can’t be recovered.
+        </p>
+        <button
+          type="button"
+          onClick={onReveal}
+          disabled={busy}
+          className="mt-6 min-h-14 w-full rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-60"
+        >
+          {busy ? 'Decrypting…' : 'Reveal message'}
+        </button>
+        <p className="mt-4 text-xs text-muted">
+          Zero-knowledge: decrypted in your browser. NoneKnow never sees the
+          content.
+        </p>
       </div>
-    </main>
+    </Shell>
   );
 }
