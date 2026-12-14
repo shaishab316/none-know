@@ -7,11 +7,20 @@ import type { AppRouter } from '@/server/routers/_app';
  * UI can show it. Long values are shortened for display and tokens are
  * hidden. Nothing here is ever sent anywhere.
  */
+export type LoggedField = {
+  name: string;
+  value: string;
+  note?: string;
+  /** Length of a string value (the value itself is never kept). */
+  len?: number;
+  num?: number;
+};
+
 export type LoggedRequest = {
   id: number;
   at: number;
   path: string;
-  fields: { name: string; value: string; note?: string }[];
+  fields: LoggedField[];
   status: 'sending' | 'ok' | 'failed';
 };
 
@@ -41,13 +50,19 @@ export function describeValue(v: unknown): string {
   return JSON.stringify(v);
 }
 
-export function toFields(input: unknown): LoggedRequest['fields'] {
+export function toFields(input: unknown): LoggedField[] {
   if (!input || typeof input !== 'object') return [];
-  return Object.entries(input as Record<string, unknown>).map(([name, v]) =>
-    name in SECRET_FIELDS
-      ? { name, value: '"•••••"', note: SECRET_FIELDS[name] }
-      : { name, value: describeValue(v) },
-  );
+  return Object.entries(input as Record<string, unknown>).map(([name, v]) => {
+    if (name in SECRET_FIELDS) {
+      return { name, value: '"•••••"', note: SECRET_FIELDS[name], len: String(v).length };
+    }
+    return {
+      name,
+      value: describeValue(v),
+      len: typeof v === 'string' ? v.length : undefined,
+      num: typeof v === 'number' ? v : undefined,
+    };
+  });
 }
 
 function update(id: number, status: LoggedRequest['status']) {
