@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { router, publicProcedure } from '@/server/trpc';
+import { router, publicProcedure, limited } from '@/server/trpc';
 import {
   AuthTokenSchema,
   CreateInboxSchema,
@@ -22,6 +22,10 @@ import Inbox from '@/models/Inbox';
 
 const sha256hex = (v: string) => createHash('sha256').update(v).digest('hex');
 
+/** Raw (not yet validated) input, so clamp it before using it in a key. */
+const byInbox = (i: unknown) =>
+  String((i as { id?: unknown } | null)?.id ?? '').slice(0, 22);
+
 const notFound = () =>
   new TRPCError({ code: 'NOT_FOUND', message: 'Inbox not available' });
 
@@ -38,6 +42,7 @@ async function requireOwner(id: string, authToken: string) {
 
 export const inboxRouter = router({
   create: publicProcedure
+    .use(limited('inbox.create', 10, 3600))
     .input(CreateInboxSchema)
     .mutation(async ({ input }) => {
       if (input.method === 'passkey' && !input.credentialId) {
@@ -67,6 +72,7 @@ export const inboxRouter = router({
 
   /** Public: what a sender needs. Reveals nothing about contents or owner. */
   info: publicProcedure
+    .use(limited('inbox.info', 120, 600))
     .input(z.object({ id: InboxIdSchema }))
     .query(async ({ input }) => {
       await connectDB();
@@ -78,7 +84,11 @@ export const inboxRouter = router({
       return { publicKey: inbox.publicKey, expiresAt: inbox.ttl };
     }),
 
-  submit: publicProcedure.input(SubmitSchema).mutation(async ({ input }) => {
+  submit: publicProcedure
+    .use(limited('inbox.submit.all', 30, 3600))
+    .use(limited('inbox.submit', 5, 3600, byInbox))
+    .input(SubmitSchema)
+    .mutation(async ({ input }) => {
     if (!(await verifyCaptcha(input.captchaToken))) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
@@ -114,6 +124,7 @@ export const inboxRouter = router({
 
   /** Owner only. Returns wrapped key + ciphertexts; unlocking happens locally. */
   open: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
     .input(z.object({ id: InboxIdSchema, authToken: AuthTokenSchema }))
     .mutation(async ({ input }) => {
       const inbox = await requireOwner(input.id, input.authToken);
@@ -136,6 +147,7 @@ export const inboxRouter = router({
     }),
 
   deleteSubmission: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
     .input(
       z.object({
         id: InboxIdSchema,
@@ -153,6 +165,7 @@ export const inboxRouter = router({
     }),
 
   destroy: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
     .input(z.object({ id: InboxIdSchema, authToken: AuthTokenSchema }))
     .mutation(async ({ input }) => {
       await requireOwner(input.id, input.authToken);

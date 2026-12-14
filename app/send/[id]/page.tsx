@@ -3,11 +3,13 @@
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiCheckCircle, FiLock, FiShield } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiLock, FiShield, FiSlash } from 'react-icons/fi';
+import { Panel, Status, ghostBtn } from '@/components/Panel';
+import Spinner from '@/components/Spinner';
+import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
+import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import { encryptToInbox, fingerprint } from '@/lib/inbox-crypto';
-
-const MAX_CHARS = 20_000;
 
 const subscribe = (cb: () => void) => {
   window.addEventListener('hashchange', cb);
@@ -15,16 +17,6 @@ const subscribe = (cb: () => void) => {
 };
 const getHash = () => window.location.hash.replace(/^#/, '');
 const getServerHash = () => null;
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center px-4 py-12">
-      <div className="w-full rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-        {children}
-      </div>
-    </main>
-  );
-}
 
 export default function SendPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -54,28 +46,31 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
 
   if (info.isLoading || pinned === null) {
     return (
-      <Shell>
-        <p className="text-center text-muted">Loading…</p>
-      </Shell>
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Checking the inbox
+        </p>
+      </Panel>
     );
   }
 
   if (info.error || !publicKey) {
     return (
-      <Shell>
-        <div className="text-center">
-          <h1 className="text-xl font-semibold">This inbox isn’t available</h1>
-          <p className="mt-2 text-muted">It has expired, been closed, or the link is wrong.</p>
-        </div>
-      </Shell>
+      <Panel>
+        <Status icon={FiSlash} tone="danger" title="Inbox unavailable">
+          It has expired, been closed, or the link is wrong.
+        </Status>
+      </Panel>
     );
   }
 
   if (!fp) {
     return (
-      <Shell>
-        <p className="text-center text-muted">Verifying…</p>
-      </Shell>
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Verifying the key
+        </p>
+      </Panel>
     );
   }
 
@@ -87,117 +82,118 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
 
   if (status === 'mismatch') {
     return (
-      <Shell>
-        <div className="text-center">
-          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft text-danger">
-            <FiAlertTriangle className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <h1 className="text-xl font-semibold">Security check failed</h1>
-          <p className="mt-2 text-muted">
-            The encryption key for this inbox doesn’t match the one in your
-            link, so it may have been tampered with.{' '}
-            <strong>Don’t send anything.</strong> Ask the owner for a fresh
-            link.
-          </p>
-        </div>
-      </Shell>
+      <Panel>
+        <Status icon={FiAlertTriangle} tone="danger" title="Security check failed">
+          The key for this inbox doesn’t match your link, so it may have been
+          tampered with. <strong>Don’t send anything.</strong> Ask the owner
+          for a new link.
+        </Status>
+      </Panel>
     );
   }
 
   if (sent) {
     return (
-      <Shell>
-        <div className="text-center">
-          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
-            <FiCheckCircle className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <h1 className="text-xl font-semibold">Sent securely</h1>
-          <p className="mt-2 text-muted">
-            Your message was encrypted on your device. Only the inbox owner can
-            open it. Not even NoneKnow can read it.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-flex min-h-12 items-center rounded-lg border border-line px-5 font-medium hover:bg-surface-2"
-          >
+      <Panel>
+        <Status icon={FiCheck} title="Sent">
+          Encrypted on your device. Only the inbox owner can open it.
+        </Status>
+        <div className="mt-8 flex justify-center">
+          <Link href="/" className={ghostBtn}>
             Share your own secret link
           </Link>
         </div>
-      </Shell>
+      </Panel>
     );
   }
 
+  const bytes = byteLength(text);
+  const tooLong = bytes > MAX_MESSAGE_BYTES;
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !captcha || !publicKey) return;
+    if (!text.trim() || !captcha || !publicKey || tooLong) return;
     setBusy(true);
     setError('');
     try {
-      const { ephemeralPublicKey, cipher } = await encryptToInbox(text.trim(), publicKey, id);
+      const { ephemeralPublicKey, cipher } = await encryptToInbox(text, publicKey, id);
       await submit.mutateAsync({ id, ephemeralPublicKey, cipher, captchaToken: captcha });
       setText('');
       setSent(true);
-    } catch {
+    } catch (err) {
       setCaptcha('');
-      setError('Couldn’t send. The inbox may be full or expired. Please try again.');
+      setError(
+        friendlyError(
+          err,
+          'Couldn’t send. The inbox may be full or expired.',
+        ),
+      );
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Shell>
-      <h1 className="text-xl font-semibold">Send a secure message</h1>
-      <p className="mt-1 text-sm text-muted">
-        Only the person who gave you this link can read what you write.
+    <Panel>
+      <h1 className="text-xl font-semibold tracking-tight">Send a secure message</h1>
+      <p className="mt-2 text-sm text-muted">
+        Only the person who gave you this link can read it.
       </p>
 
       <p
-        className={`mt-4 flex items-start gap-2 rounded-lg p-3 text-sm ${
+        className={`mt-6 flex items-start gap-3 rounded-lg p-3.5 text-sm ${
           status === 'verified' ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger'
         }`}
       >
-        <FiShield className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        {status === 'verified' ? (
+          <FiShield className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        )}
         <span>
           {status === 'verified' ? (
             <>
-              Verified: the key matches your link. Fingerprint{' '}
-              <span className="font-mono">{fp.short}</span>
+              Key verified. Fingerprint <span className="font-mono">{fp.short}</span>
             </>
           ) : (
             <>
-              Not verified: this link has no fingerprint, so we can’t prove the
-              key is genuine. Fingerprint{' '}
-              <span className="font-mono">{fp.short}</span>. Confirm it with the
-              owner before sending anything sensitive.
+              Key not verified. Fingerprint <span className="font-mono">{fp.short}</span>.
+              Confirm it with the owner before sending anything sensitive.
             </>
           )}
         </span>
       </p>
 
-      <form onSubmit={onSubmit} className="mt-5 space-y-5">
+      <form onSubmit={onSubmit} className="mt-8 space-y-8">
         <div>
-          <div className="mb-2 flex items-baseline justify-between">
+          <div className="mb-3 flex items-baseline justify-between">
             <label htmlFor="msg" className="text-sm font-medium">
               Your message
             </label>
-            <span className="text-xs text-muted">
-              {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
+            <span
+              className={`text-xs tabular-nums ${tooLong ? 'font-medium text-danger' : 'text-muted'}`}
+            >
+              {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
             </span>
           </div>
           <textarea
             id="msg"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            maxLength={MAX_CHARS}
             rows={6}
             required
             autoFocus
             spellCheck={false}
             autoComplete="off"
-            placeholder="Write the password, key or note…"
-            className="w-full resize-y rounded-lg border border-line bg-surface px-3.5 py-3 text-[15px]"
+            aria-invalid={tooLong}
+            placeholder="Write the password, key or note"
+            className="w-full resize-y rounded-lg border border-line bg-bg px-4 py-3.5 text-[15px] transition-colors placeholder:text-muted/70 focus:border-brand focus:bg-surface"
           />
+          {tooLong && (
+            <p role="alert" className="mt-3 text-sm text-danger">
+              Too long by {formatBytes(bytes - MAX_MESSAGE_BYTES)}. Send it in parts.
+            </p>
+          )}
         </div>
 
         <Turnstile
@@ -209,20 +205,24 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
         />
 
         {error && (
-          <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+          <p
+            role="alert"
+            className="pop flex items-start gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger"
+          >
+            <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             {error}
           </p>
         )}
 
         <button
           type="submit"
-          disabled={busy || !text.trim() || !captcha}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={busy || !text.trim() || !captcha || tooLong}
+          className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <FiLock aria-hidden="true" />
-          {busy ? 'Encrypting…' : 'Encrypt & send'}
+          {busy ? <Spinner /> : <FiLock aria-hidden="true" />}
+          {busy ? 'Encrypting' : 'Encrypt and send'}
         </button>
       </form>
-    </Shell>
+    </Panel>
   );
 }

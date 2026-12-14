@@ -21,15 +21,15 @@ export default function CopyField({ label, value }: { label: string; value: stri
         value={value}
         aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
-        className="min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-3 py-3 font-mono text-sm"
+        className="min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-3.5 py-3 font-mono text-[13px]"
       />
       <button
         type="button"
         onClick={copy}
-        className="flex min-h-12 items-center gap-2 rounded-lg bg-brand px-5 font-semibold text-brand-fg hover:bg-brand-hover"
+        className="flex min-h-12 min-w-28 items-center justify-center gap-2 rounded-lg bg-brand px-4 font-semibold text-brand-fg hover:bg-brand-hover"
       >
         {copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
-        {copied ? 'Copied' : 'Copy'}
+        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
       </button>
     </div>
   );

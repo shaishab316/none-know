@@ -1,20 +1,19 @@
+import { FiPlus } from 'react-icons/fi';
 import { FAQ } from '@/lib/site';
 
 export default function Faq() {
   return (
-    <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
+    <div className="divide-y divide-line border-y border-line">
       {FAQ.map(({ q, a }) => (
-        <details key={q} className="group p-5">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
+        <details key={q} className="group py-1">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-6 py-3 font-medium [&::-webkit-details-marker]:hidden">
             {q}
-            <span
+            <FiPlus
               aria-hidden="true"
-              className="text-xl text-muted transition-transform group-open:rotate-45"
-            >
-              +
-            </span>
+              className="h-5 w-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-45"
+            />
           </summary>
-          <p className="mt-3 leading-relaxed text-muted">{a}</p>
+          <p className="max-w-prose pb-5 leading-relaxed text-muted">{a}</p>
         </details>
       ))}
     </div>

@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
+import Segmented from '@/components/Segmented';
+import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import CopyField from '@/components/CopyField';
 import {
@@ -17,6 +19,7 @@ import {
   toB64,
   wrapPrivateKey,
 } from '@/lib/inbox-crypto';
+import { friendlyError } from '@/lib/errors';
 import { createPasskeyFactor, passkeysSupported } from '@/lib/passkey';
 import { MIN_PASSWORD_LENGTH } from '@/shared/dto/inbox.dto';
 
@@ -28,45 +31,6 @@ const EXPIRY = [
 const LIMITS = [1, 5, 10];
 
 type Result = { sendLink: string; manageLink: string; short: string; expiresAt: string };
-
-function Segmented({
-  legend,
-  options,
-  value,
-  onChange,
-}: {
-  legend: string;
-  options: { label: string; value: number }[];
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className="mb-2 text-sm font-medium">{legend}</legend>
-      <div className="grid grid-cols-3 gap-2">
-        {options.map((o) => (
-          <label
-            key={o.value}
-            className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border px-3 text-sm font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ring)] ${
-              value === o.value
-                ? 'border-brand bg-brand-soft text-brand'
-                : 'border-line bg-surface hover:bg-surface-2'
-            }`}
-          >
-            <input
-              type="radio"
-              name={legend}
-              className="sr-only"
-              checked={value === o.value}
-              onChange={() => onChange(o.value)}
-            />
-            {o.label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
 
 export default function CreateInbox() {
   const [method, setMethod] = useState<'password' | 'passkey'>('password');
@@ -88,7 +52,7 @@ export default function CreateInbox() {
     bits >= 70
       ? { t: 'Strong', c: 'bg-brand', w: '100%' }
       : bits >= 50
-        ? { t: 'Good', c: 'bg-amber-500', w: '66%' }
+        ? { t: 'Good', c: 'bg-amber-600', w: '66%' }
         : { t: 'Weak', c: 'bg-danger', w: '33%' };
 
   async function onSubmit(e: React.FormEvent) {
@@ -154,7 +118,7 @@ export default function CreateInbox() {
       setError(
         err instanceof Error && /passkey|support|cancel/i.test(err.message)
           ? err.message
-          : 'Something went wrong. Please try again.',
+          : friendlyError(err, 'Something went wrong. Please try again.'),
       );
     } finally {
       setBusy('');
@@ -163,49 +127,48 @@ export default function CreateInbox() {
 
   if (result) {
     return (
-      <div className="space-y-7" aria-live="polite">
-        <div>
-          <h2 className="text-lg font-semibold">Your secure inbox is ready</h2>
-          <p className="text-sm text-muted">
-            Open until{' '}
-            {new Date(result.expiresAt).toLocaleString([], {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}
-            .
-          </p>
+      <div className="pop space-y-8" aria-live="polite">
+        <div className="flex items-center gap-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-fg">
+            <FiCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight">Inbox ready</h2>
+            <p className="text-sm text-muted">
+              Open until{' '}
+              {new Date(result.expiresAt).toLocaleString([], {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            </p>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <h3 className="font-semibold">1. Send this link to the person</h3>
-          <p className="text-sm text-muted">
-            They can write a message that only you can read. It’s safe to share
-            in any chat.
-          </p>
+        <div className="space-y-3">
+          <h3 className="font-semibold">Send link</h3>
+          <p className="text-sm text-muted">Give this to the sender. Safe to share anywhere.</p>
           <CopyField label="Send link" value={result.sendLink} />
         </div>
 
-        <div className="space-y-2">
-          <h3 className="font-semibold">2. Keep this private link</h3>
+        <div className="space-y-3">
+          <h3 className="font-semibold">Private link</h3>
           <p className="text-sm text-muted">
-            It’s the first half of your lock. <strong>Don’t share it.</strong>{' '}
-            Save it in a password manager.
+            Yours alone. Save it in a password manager.
           </p>
           <CopyField label="Private manage link" value={result.manageLink} />
         </div>
 
-        <div className="flex gap-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+        <p className="flex gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger">
           <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p>
-            To read messages you need <strong>both</strong> the private link and
-            your {method === 'password' ? 'password' : 'passkey'}. We can’t
-            recover either. Lose one and the messages are gone for good.
-          </p>
-        </div>
+          <span>
+            Reading needs the private link <strong>and</strong> your{' '}
+            {method === 'password' ? 'password' : 'passkey'}. Neither can be
+            recovered.
+          </span>
+        </p>
 
         <p className="text-xs text-muted">
-          Key fingerprint (to verify out loud if you like):{' '}
-          <span className="font-mono">{result.short}</span>
+          Key fingerprint: <span className="font-mono">{result.short}</span>
         </p>
 
         <button
@@ -215,50 +178,35 @@ export default function CreateInbox() {
             create.reset();
             setCaptcha('');
           }}
-          className="w-full rounded-lg border border-line py-3 text-sm font-medium hover:bg-surface-2"
+          className="min-h-12 w-full text-sm font-medium text-muted hover:text-fg"
         >
-          Create another inbox
+          Create another
         </button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-6">
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">Lock it with</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {(
-            [
-              { v: 'password', label: 'Password', Icon: FiLock, ok: true },
-              { v: 'passkey', label: 'Passkey', Icon: FiKey, ok: supportsPasskey },
-            ] as const
-          ).map(({ v, label, Icon, ok }) => (
-            <label
-              key={v}
-              className={`flex min-h-12 items-center justify-center gap-2 rounded-lg border text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ring)] ${
-                ok ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
-              } ${method === v ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-surface hover:bg-surface-2'}`}
-            >
-              <input
-                type="radio"
-                name="method"
-                className="sr-only"
-                disabled={!ok}
-                checked={method === v}
-                onChange={() => setMethod(v)}
-              />
-              <Icon aria-hidden="true" /> {label}
-              {!ok && <span className="text-xs">(not supported here)</span>}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+    <form onSubmit={onSubmit} className="space-y-8">
+      <Segmented
+        legend="Lock it with"
+        options={[
+          { label: 'Password', value: 'password' as const },
+          ...(supportsPasskey ? [{ label: 'Passkey', value: 'passkey' as const }] : []),
+        ]}
+        value={method}
+        onChange={setMethod}
+      />
+      {!supportsPasskey && (
+        <p className="-mt-5 text-xs text-muted">
+          Passkeys aren’t supported in this browser.
+        </p>
+      )}
 
       {method === 'password' ? (
-        <div className="space-y-3">
+        <div className="space-y-5">
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between">
               <label htmlFor="pw" className="text-sm font-medium">
                 Password
               </label>
@@ -270,34 +218,48 @@ export default function CreateInbox() {
                   setConfirm(p);
                   setShow(true);
                 }}
-                className="flex items-center gap-1 text-xs font-medium text-brand underline"
+                className="flex min-h-9 items-center gap-1.5 text-sm font-medium text-brand hover:text-brand-hover"
               >
-                <FiRefreshCw aria-hidden="true" /> Generate a strong one
+                <FiRefreshCw className="h-4 w-4" aria-hidden="true" /> Generate
               </button>
             </div>
-            <input
-              id="pw"
-              type={show ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              minLength={MIN_PASSWORD_LENGTH}
-              required
-              className="w-full rounded-lg border border-line bg-surface px-3.5 py-3"
-            />
+            <div className="relative">
+              <input
+                id="pw"
+                type={show ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+                minLength={MIN_PASSWORD_LENGTH}
+                required
+                className="w-full rounded-lg border border-line bg-bg py-3.5 pl-4 pr-12 transition-colors focus:border-brand focus:bg-surface"
+              />
+              <button
+                type="button"
+                onClick={() => setShow((v) => !v)}
+                aria-label={show ? 'Hide password' : 'Show password'}
+                aria-pressed={show}
+                className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted hover:text-fg"
+              >
+                {show ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+              </button>
+            </div>
             {password && (
-              <div className="mt-2">
-                <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <div className={`h-full ${strength.c}`} style={{ width: strength.w }} />
+              <div className="mt-3">
+                <div className="h-1 overflow-hidden rounded-full bg-surface-2">
+                  <div
+                    className={`h-full transition-all duration-300 ${strength.c}`}
+                    style={{ width: strength.w }}
+                  />
                 </div>
-                <p className="mt-1 text-xs text-muted">
-                  {strength.t}. Min. {MIN_PASSWORD_LENGTH} characters; longer is better.
+                <p className="mt-2 text-xs text-muted">
+                  {strength.t}. At least {MIN_PASSWORD_LENGTH} characters.
                 </p>
               </div>
             )}
           </div>
           <div>
-            <label htmlFor="pw2" className="mb-2 block text-sm font-medium">
+            <label htmlFor="pw2" className="mb-3 block text-sm font-medium">
               Confirm password
             </label>
             <input
@@ -307,25 +269,23 @@ export default function CreateInbox() {
               onChange={(e) => setConfirm(e.target.value)}
               autoComplete="new-password"
               required
-              className="w-full rounded-lg border border-line bg-surface px-3.5 py-3"
+              className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
             />
           </div>
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-            Show password
-          </label>
         </div>
       ) : (
-        <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand">
-          Your device will create a passkey. You’ll be asked to confirm twice
-          (Face ID, fingerprint or PIN). The passkey becomes the key to your
-          inbox and never leaves your device.
+        <p className="flex gap-3 rounded-lg bg-brand-soft p-3.5 text-sm text-brand">
+          <FiKey className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Your device will ask you to confirm twice. The passkey never leaves
+            it.
+          </span>
         </p>
       )}
 
-      <Segmented legend="Inbox stays open for" options={EXPIRY} value={expires} onChange={setExpires} />
+      <Segmented legend="Stays open for" options={EXPIRY} value={expires} onChange={setExpires} />
       <Segmented
-        legend="Accept up to"
+        legend="Accepts up to"
         options={LIMITS.map((n) => ({ label: `${n} message${n > 1 ? 's' : ''}`, value: n }))}
         value={limit}
         onChange={setLimit}
@@ -340,7 +300,11 @@ export default function CreateInbox() {
       />
 
       {error && (
-        <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+        <p
+          role="alert"
+          className="pop flex items-start gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger"
+        >
+          <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {error}
         </p>
       )}
@@ -348,10 +312,10 @@ export default function CreateInbox() {
       <button
         type="submit"
         disabled={!!busy || !captcha}
-        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand text-base font-semibold text-brand-fg transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <FiLock aria-hidden="true" />
-        {busy || 'Create secure inbox'}
+        {busy ? <Spinner /> : <FiLock aria-hidden="true" />}
+        {busy || 'Create inbox'}
       </button>
     </form>
   );

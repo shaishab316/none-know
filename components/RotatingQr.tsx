@@ -98,7 +98,7 @@ export default function RotatingQr({
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="rounded-xl bg-white p-4">
+      <div className="rounded-xl border border-line bg-white p-4">
         {qr ? (
           <QRCodeSVG value={qr} size={208} level="M" marginSize={0} />
         ) : (
@@ -116,8 +116,7 @@ export default function RotatingQr({
         />
       </div>
       <p className="text-center text-xs text-muted" aria-live="off">
-        Refreshes in {secondsLeft}s. Each code works once, and a screenshot
-        expires within seconds. Only show it to the recipient.
+        New code in {secondsLeft}s. Each works once, so a screenshot is useless.
       </p>
     </div>
   );

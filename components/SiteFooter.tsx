@@ -1,41 +1,27 @@
 import Link from 'next/link';
 import { REPO_URL } from './SiteHeader';
 
+const LINK = 'transition-colors hover:text-fg';
+
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-line bg-surface">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p>
-          NoneKnow is free and open source (MIT). No accounts. No cookies. No
-          ads.
-        </p>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
-          <Link href="/how-it-works" className="hover:text-fg">
+    <footer className="mt-24 border-t border-line">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-5 py-10 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <p>Free and open source. No accounts, no cookies.</p>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-3">
+          <Link href="/how-it-works" className={LINK}>
             How it works
           </Link>
-          <Link href="/inbox" className="hover:text-fg">
-            Secure inbox
-          </Link>
-          <Link href="/use-cases" className="hover:text-fg">
+          <Link href="/use-cases" className={LINK}>
             Use cases
           </Link>
-          <Link href="/security" className="hover:text-fg">
-            Security &amp; privacy
+          <Link href="/security" className={LINK}>
+            Security
           </Link>
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-fg"
-          >
-            Source code
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={LINK}>
+            Source
           </a>
-          <a
-            href={`${REPO_URL}/issues`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-fg"
-          >
+          <a href={`${REPO_URL}/issues`} target="_blank" rel="noopener noreferrer" className={LINK}>
             Report a problem
           </a>
         </nav>

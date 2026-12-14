@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { router, publicProcedure } from '@/server/trpc';
+import { router, publicProcedure, limited } from '@/server/trpc';
 import { MessageIdSchema } from '@/shared/dto/message.dto';
 import { connectDB } from '@/lib/db';
 import Message from '@/models/Message';
@@ -16,6 +16,7 @@ export const handoffRouter = router({
    * which only the creator of the message knows.
    */
   create: publicProcedure
+    .use(limited('handoff.create', 60, 600))
     .input(
       z.object({
         messageId: MessageIdSchema,
@@ -55,6 +56,7 @@ export const handoffRouter = router({
 
   /** Single use: the envelope is deleted the moment it is claimed. */
   claim: publicProcedure
+    .use(limited('handoff.claim', 30, 600))
     .input(z.object({ id: MessageIdSchema }))
     .mutation(async ({ input }) => {
       await connectDB();

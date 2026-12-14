@@ -19,6 +19,9 @@ import {
   FiTrash2,
   FiUnlock,
 } from 'react-icons/fi';
+import { Panel, Status, primaryBtn } from '@/components/Panel';
+import Spinner from '@/components/Spinner';
+import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import {
   decryptFromInbox,
@@ -58,16 +61,6 @@ type OpenedInbox = {
   }[];
 };
 
-function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
-  return (
-    <main className={`mx-auto px-4 py-12 ${wide ? 'max-w-2xl' : 'max-w-xl'}`}>
-      <div className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-        {children}
-      </div>
-    </main>
-  );
-}
-
 const fmt = (d: Date | string) =>
   new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -90,6 +83,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [fp, setFp] = useState('');
   const [copied, setCopied] = useState('');
   const [destroyed, setDestroyed] = useState(false);
+  const [notice, setNotice] = useState('');
   const loaded = useRef(false);
   const lockTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -107,8 +101,10 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         const data = await open.mutateAsync({ id, authToken: token });
         setMeta(data);
         setFp((await fingerprint(data.publicKey)).short);
-      } catch {
-        setMissing(true);
+      } catch (err) {
+        const msg = friendlyError(err, '');
+        if (msg) setNotice(msg);
+        else setMissing(true);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,27 +168,39 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   async function refresh() {
     if (!privateKey) return;
     setBusy(true);
+    setNotice('');
     try {
       const data = await open.mutateAsync({ id, authToken });
       setMeta(data);
       await decryptAll(data, privateKey);
       armLock();
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t refresh. Check your connection.'));
     } finally {
       setBusy(false);
     }
   }
 
   async function remove(mid: string) {
-    await del.mutateAsync({ id, authToken, submissionId: mid });
-    setMessages((m) => m.filter((x) => x.id !== mid));
-    armLock();
+    setNotice('');
+    try {
+      await del.mutateAsync({ id, authToken, submissionId: mid });
+      setMessages((m) => m.filter((x) => x.id !== mid));
+      armLock();
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
+    }
   }
 
   async function destroyInbox() {
     if (!window.confirm('Permanently delete this inbox and all its messages?')) return;
-    await destroy.mutateAsync({ id, authToken });
-    lock();
-    setDestroyed(true);
+    try {
+      await destroy.mutateAsync({ id, authToken });
+      lock();
+      setDestroyed(true);
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t delete the inbox. Try again.'));
+    }
   }
 
   async function copy(mid: string, text: string) {
@@ -207,75 +215,76 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
 
   if (ownerTokenB64 === null) {
     return (
-      <Shell>
-        <p className="text-center text-muted">Loading…</p>
-      </Shell>
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Loading
+        </p>
+      </Panel>
     );
   }
 
   if (destroyed) {
     return (
-      <Shell>
-        <div className="text-center">
-          <h1 className="text-xl font-semibold">Inbox deleted</h1>
-          <p className="mt-2 text-muted">Everything was permanently removed.</p>
-          <Link
-            href="/inbox"
-            className="mt-6 inline-flex min-h-12 items-center rounded-lg bg-brand px-5 font-semibold text-brand-fg"
-          >
+      <Panel>
+        <Status icon={FiTrash2} title="Inbox deleted">
+          Everything was permanently removed.
+        </Status>
+        <div className="mt-8 flex justify-center">
+          <Link href="/inbox" className={primaryBtn}>
             Create a new inbox
           </Link>
         </div>
-      </Shell>
+      </Panel>
     );
   }
 
-  if (!ownerToken || missing) {
+  if (!ownerToken || missing || (notice && !meta)) {
+    const throttled = !!notice && !missing && !!ownerToken;
     return (
-      <Shell>
-        <div className="text-center">
-          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft text-danger">
-            <FiAlertTriangle className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <h1 className="text-xl font-semibold">
-            {!ownerToken ? 'This private link is incomplete' : 'This inbox isn’t available'}
-          </h1>
-          <p className="mt-2 text-muted">
-            {!ownerToken
-              ? 'Use your full private manage link, including everything after the #.'
+      <Panel>
+        <Status
+          icon={FiAlertTriangle}
+          tone="danger"
+          title={
+            throttled
+              ? 'Slow down a moment'
+              : !ownerToken
+                ? 'This private link is incomplete'
+                : 'Inbox unavailable'
+          }
+        >
+          {throttled
+            ? notice
+            : !ownerToken
+              ? 'Use your full private link, including everything after the #.'
               : 'It has expired, was deleted, or the link is wrong.'}
-          </p>
-        </div>
-      </Shell>
+        </Status>
+      </Panel>
     );
   }
 
   if (!meta) {
     return (
-      <Shell>
-        <p className="text-center text-muted">Loading inbox…</p>
-      </Shell>
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Loading inbox
+        </p>
+      </Panel>
     );
   }
 
   if (!privateKey) {
     return (
-      <Shell>
-        <div className="text-center">
-          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
-            <FiLock className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <h1 className="text-xl font-semibold">Unlock your inbox</h1>
-          <p className="mt-2 text-muted">
-            {meta.submissions.length} encrypted message
-            {meta.submissions.length === 1 ? '' : 's'} waiting. They’re opened
-            only on this device.
-          </p>
-        </div>
-        <form onSubmit={unlock} className="mt-6 space-y-4">
+      <Panel>
+        <Status icon={FiLock} title="Unlock your inbox">
+          {meta.submissions.length} encrypted message
+          {meta.submissions.length === 1 ? '' : 's'} waiting. Opened on this
+          device only.
+        </Status>
+        <form onSubmit={unlock} className="mt-8 space-y-6">
           {meta.method === 'password' ? (
             <div>
-              <label htmlFor="pw" className="mb-2 block text-sm font-medium">
+              <label htmlFor="pw" className="mb-3 block text-sm font-medium">
                 Password
               </label>
               <input
@@ -286,45 +295,51 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
                 autoComplete="current-password"
                 autoFocus
                 required
-                className="w-full rounded-lg border border-line bg-surface px-3.5 py-3"
+                className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
               />
             </div>
           ) : (
-            <p className="rounded-lg bg-brand-soft p-3 text-center text-sm text-brand">
+            <p className="flex gap-3 rounded-lg bg-brand-soft p-3.5 text-sm text-brand">
+              <FiKey className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               You’ll be asked to confirm with your passkey.
             </p>
           )}
           {error && (
-            <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
+            <p
+              role="alert"
+              className="pop flex items-start gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger"
+            >
+              <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               {error}
             </p>
           )}
           <button
             type="submit"
             disabled={busy || (meta.method === 'password' && !password)}
-            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
+            className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
           >
-            {meta.method === 'password' ? (
+            {busy ? (
+              <Spinner />
+            ) : meta.method === 'password' ? (
               <FiUnlock aria-hidden="true" />
             ) : (
               <FiKey aria-hidden="true" />
             )}
-            {busy ? 'Unlocking…' : meta.method === 'password' ? 'Unlock' : 'Unlock with passkey'}
+            {busy ? 'Unlocking' : meta.method === 'password' ? 'Unlock' : 'Unlock with passkey'}
           </button>
         </form>
-      </Shell>
+      </Panel>
     );
   }
 
   return (
-    <Shell wide>
-      <div onPointerMove={armLock} onKeyDown={armLock} className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <Panel wide>
+      <div onPointerMove={armLock} onKeyDown={armLock} className="space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold">Your secure inbox</h1>
-            <p className="text-sm text-muted">
-              {messages.length} of {meta.maxMessages} messages · open until{' '}
-              {fmt(meta.expiresAt)}
+            <h1 className="text-xl font-semibold tracking-tight">Inbox</h1>
+            <p className="mt-1 text-sm text-muted tabular-nums">
+              {messages.length} of {meta.maxMessages} messages · until {fmt(meta.expiresAt)}
             </p>
           </div>
           <div className="flex gap-2">
@@ -332,36 +347,46 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
               type="button"
               onClick={refresh}
               disabled={busy}
-              className="flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
             >
-              <FiRefreshCw aria-hidden="true" /> Refresh
+              <FiRefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" /> Refresh
             </button>
             <button
               type="button"
               onClick={lock}
-              className="flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
             >
               <FiLock aria-hidden="true" /> Lock
             </button>
           </div>
         </div>
 
+        {notice && (
+          <p
+            role="alert"
+            className="pop flex items-start gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger"
+          >
+            <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            {notice}
+          </p>
+        )}
+
         {messages.length === 0 ? (
-          <p className="rounded-lg bg-surface-2 p-6 text-center text-muted">
-            No messages yet. Share your send link and refresh.
+          <p className="rounded-lg bg-bg p-10 text-center text-muted">
+            Nothing yet. Share your send link, then refresh.
           </p>
         ) : (
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {messages.map((m) => (
-              <li key={m.id} className="rounded-xl border border-line p-4">
-                <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted">
+              <li key={m.id} className="pop rounded-xl border border-line p-5">
+                <div className="mb-3 flex items-center justify-between gap-3 text-xs text-muted">
                   <time>{fmt(m.at)}</time>
                   <div className="flex gap-1">
                     {m.text !== null && (
                       <button
                         type="button"
                         onClick={() => copy(m.id, m.text!)}
-                        className="flex items-center gap-1 rounded-md px-2 py-1 hover:bg-surface-2"
+                        className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 hover:bg-surface-2"
                       >
                         {copied === m.id ? (
                           <FiCheck aria-hidden="true" />
@@ -374,7 +399,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
                     <button
                       type="button"
                       onClick={() => remove(m.id)}
-                      className="flex items-center gap-1 rounded-md px-2 py-1 text-danger hover:bg-danger-soft"
+                      className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-danger hover:bg-danger-soft"
                     >
                       <FiTrash2 aria-hidden="true" /> Delete
                     </button>
@@ -382,10 +407,10 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
                 </div>
                 {m.text === null ? (
                   <p className="text-sm text-danger">
-                    Couldn’t be decrypted (corrupted or not for this inbox).
+                    Couldn’t be decrypted. It is corrupted or not for this inbox.
                   </p>
                 ) : (
-                  <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+                  <p className="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">
                     {m.text}
                   </p>
                 )}
@@ -394,20 +419,19 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">
           <span>
-            Key fingerprint <span className="font-mono">{fp}</span> · auto-locks
-            after 5 min idle
+            Fingerprint <span className="font-mono">{fp}</span> · locks after 5 min idle
           </span>
           <button
             type="button"
             onClick={destroyInbox}
-            className="flex items-center gap-1 font-medium text-danger underline"
+            className="flex min-h-9 items-center gap-1.5 font-medium text-danger hover:underline"
           >
             <FiTrash2 aria-hidden="true" /> Delete inbox
           </button>
         </div>
       </div>
-    </Shell>
+    </Panel>
   );
 }

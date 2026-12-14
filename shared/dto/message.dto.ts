@@ -18,7 +18,7 @@ export const CreateMessageSchema = z.object({
   cipher: z
     .string()
     .min(38)
-    .max(200_000)
+    .max(140_000)
     .regex(/^[A-Za-z0-9_-]+$/, 'Cipher must be base64url'),
   maxView: z.number().int().min(1).max(MAX_VIEWS).default(1),
   expiresInMinutes: z

@@ -3,6 +3,8 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FiAlertTriangle } from 'react-icons/fi';
+import { Panel, Status, primaryBtn } from '@/components/Panel';
+import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import { decryptFromSharing } from '@/lib/crypto-client';
 
@@ -43,29 +45,24 @@ export default function HandoffPage({
   }, [id, mutateAsync]);
 
   return (
-    <main className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center px-4 py-12">
-      <div className="w-full rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
-        {failed ? (
-          <>
-            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft text-danger">
-              <FiAlertTriangle className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <h1 className="text-xl font-semibold">This QR code has expired</h1>
-            <p className="mt-2 text-muted">
-              For safety, each code works once and only for a few seconds. Ask
-              the sender to show the QR code again.
-            </p>
-            <Link
-              href="/"
-              className="mt-6 inline-flex min-h-12 items-center rounded-lg bg-brand px-5 font-semibold text-brand-fg hover:bg-brand-hover"
-            >
-              Create your own secret link
+    <Panel>
+      {failed ? (
+        <>
+          <Status icon={FiAlertTriangle} tone="danger" title="QR code expired">
+            Each code works once, for a few seconds. Ask the sender to show a
+            new one.
+          </Status>
+          <div className="mt-8 flex justify-center">
+            <Link href="/" className={primaryBtn}>
+              Create your own link
             </Link>
-          </>
-        ) : (
-          <p className="text-muted">Securely opening your message…</p>
-        )}
-      </div>
-    </main>
+          </div>
+        </>
+      ) : (
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Opening securely
+        </p>
+      )}
+    </Panel>
   );
 }

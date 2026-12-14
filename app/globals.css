@@ -1,37 +1,38 @@
 @import 'tailwindcss';
 
+/* Warm paper neutrals, one deep-green accent. Contrast checked for AA. */
 :root {
   color-scheme: light dark;
-  --bg: #f7f8fa;
-  --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --line: #e3e6eb;
-  --fg: #0f172a;
-  --muted: #526071;
-  --brand: #0f766e;
-  --brand-hover: #115e59;
-  --brand-soft: #e6f4f2;
+  --bg: #f5f3ee;
+  --surface: #fffdf9;
+  --surface-2: #edeae3;
+  --line: #dcd7cc;
+  --fg: #1a1814;
+  --muted: #5c564c;
+  --brand: #1b6b45;
+  --brand-hover: #14573a;
+  --brand-soft: #e3f0e8;
   --brand-fg: #ffffff;
-  --danger: #b42318;
-  --danger-soft: #fdecea;
-  --ring: #14b8a6;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --ring: #1b6b45;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b1017;
-    --surface: #121a24;
-    --surface-2: #18222f;
-    --line: #243040;
-    --fg: #e8edf4;
-    --muted: #9aa8ba;
-    --brand: #2dd4bf;
-    --brand-hover: #5eead4;
-    --brand-soft: #0f2a2a;
-    --brand-fg: #04201d;
-    --danger: #f97066;
-    --danger-soft: #2b1614;
-    --ring: #2dd4bf;
+    --bg: #12110f;
+    --surface: #1a1916;
+    --surface-2: #232119;
+    --line: #34312a;
+    --fg: #f1eee7;
+    --muted: #a39d90;
+    --brand: #5ccf8f;
+    --brand-hover: #7fdfa9;
+    --brand-soft: #16281e;
+    --brand-fg: #08210f;
+    --danger: #ff8a80;
+    --danger-soft: #2e1815;
+    --ring: #5ccf8f;
   }
 }
 
@@ -48,7 +49,16 @@
   --color-brand-fg: var(--brand-fg);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, monospace;
+}
+
+/* Tighter corners and flatter shadows than the Tailwind defaults. */
+@theme {
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --shadow-sm: 0 1px 0 rgb(0 0 0 / 0.03), 0 1px 2px rgb(0 0 0 / 0.04);
 }
 
 html {
@@ -60,25 +70,105 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-fg);
 }
 
 :focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+/* ---------- Motion ---------- */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
 @keyframes qr-fill {
   to {
     width: 100%;
+  }
+}
+
+.rise {
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+.pop {
+  animation: pop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Pressable controls give instant feedback (Doherty threshold). */
+button:not(:disabled),
+a[class*='bg-brand'] {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.1s;
+}
+button:not(:disabled):active,
+a[class*='bg-brand']:active {
+  transform: scale(0.985);
+}
+
+/* ---------- View transitions (route changes) ---------- */
+::view-transition-old(root) {
+  animation: 140ms ease-out both vt-out;
+}
+::view-transition-new(root) {
+  animation: 220ms ease-out 60ms both vt-in;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

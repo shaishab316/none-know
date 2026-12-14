@@ -36,6 +36,6 @@ export const CreateInboxSchema = z.object({
 export const SubmitSchema = z.object({
   id: InboxIdSchema,
   ephemeralPublicKey: PublicKeySchema,
-  cipher: b64u(38, 80_000),
+  cipher: b64u(38, 140_000),
   captchaToken: z.string().min(1).max(4096),
 });

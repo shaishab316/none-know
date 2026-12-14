@@ -1,6 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { router, publicProcedure } from '@/server/trpc';
+import { router, publicProcedure, limited } from '@/server/trpc';
 import { CreateMessageSchema, MessageIdSchema } from '@/shared/dto/message.dto';
 import { connectDB } from '@/lib/db';
 import Message from '@/models/Message';
@@ -15,6 +15,7 @@ import { verifyCaptcha } from '@/lib/captcha';
  */
 export const messageRouter = router({
   create: publicProcedure
+    .use(limited('msg.create', 20, 3600))
     .input(CreateMessageSchema)
     .mutation(async ({ input }) => {
       const isValid = await verifyCaptcha(input.captchaToken);
@@ -46,6 +47,7 @@ export const messageRouter = router({
    * must never be able to trigger it.
    */
   reveal: publicProcedure
+    .use(limited('msg.reveal', 60, 600))
     .input(z.object({ id: MessageIdSchema }))
     .mutation(async ({ input }) => {
       await connectDB();

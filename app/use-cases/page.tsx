@@ -15,37 +15,36 @@ export const metadata: Metadata = {
 export default async function UseCasesPage() {
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-        What people use NoneKnow for
+    <main className="mx-auto max-w-2xl px-5 pb-8 pt-14 sm:px-8 lg:pt-20">
+      <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
+        What people send
       </h1>
-      <p className="mt-4 text-lg leading-relaxed text-muted">
-        Anything you wouldn’t want sitting in a chat history: send it as a
-        one-time, encrypted, self-destructing link.
+      <p
+        className="rise mt-5 text-lg leading-relaxed text-muted"
+        style={{ '--i': 1 } as React.CSSProperties}
+      >
+        Anything you wouldn’t want sitting in a chat history.
       </p>
 
-      <div className="mt-10 space-y-5">
+      <div className="mt-14 divide-y divide-line border-y border-line">
         {USE_CASES.map((u) => (
-          <section
-            key={u.slug}
-            id={u.slug}
-            className="scroll-mt-20 rounded-2xl border border-line bg-surface p-6"
-          >
-            <h2 className="text-xl font-semibold">{u.title}</h2>
+          <section key={u.slug} id={u.slug} className="scroll-mt-24 py-8">
+            <h2 className="text-lg font-semibold tracking-tight">{u.title}</h2>
             <p className="mt-2 leading-relaxed text-muted">{u.why}</p>
-            <p className="mt-3 rounded-lg bg-brand-soft p-3 text-sm text-brand">
-              <strong>Tip:</strong> {u.tip}
+            <p className="mt-4 text-sm">
+              <span className="font-medium text-brand">Tip</span>{' '}
+              <span className="text-muted">{u.tip}</span>
             </p>
           </section>
         ))}
       </div>
 
-      <div className="mt-12 text-center">
+      <div className="mt-14">
         <Link
           href="/"
           className="inline-flex min-h-14 items-center rounded-xl bg-brand px-8 text-base font-semibold text-brand-fg hover:bg-brand-hover"
         >
-          Create a secret link, free
+          Create a secret link
         </Link>
       </div>
 

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Geist, Geist_Mono } from 'next/font/google';
+import { ViewTransition } from 'react';
 import { headers } from 'next/headers';
 import './globals.css';
 import TRPCProvider from '@/components/TRPCProvider';
@@ -10,9 +11,14 @@ import JsonLd from '@/components/JsonLd';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { KEYWORDS } from '@/lib/usecases';
 
-const inter = Inter({
+const sans = Geist({
   subsets: ['latin'],
-  variable: '--font-inter',
+  variable: '--font-sans-face',
+  display: 'swap',
+});
+const mono = Geist_Mono({
+  subsets: ['latin'],
+  variable: '--font-mono-face',
   display: 'swap',
 });
 
@@ -43,8 +49,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f8fa' },
-    { media: '(prefers-color-scheme: dark)', color: '#0b1017' },
+    { media: '(prefers-color-scheme: light)', color: '#f5f3ee' },
+    { media: '(prefers-color-scheme: dark)', color: '#12110f' },
   ],
 };
 
@@ -58,7 +64,7 @@ export default async function RootLayout({
   const nonce = (await headers()).get('x-nonce') ?? undefined;
 
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body className="flex min-h-screen flex-col">
         <a
           href="#main"
@@ -68,7 +74,9 @@ export default async function RootLayout({
         </a>
         <SiteHeader />
         <div id="main" className="flex-1">
-          <TRPCProvider>{children}</TRPCProvider>
+          <TRPCProvider>
+            <ViewTransition>{children}</ViewTransition>
+          </TRPCProvider>
         </div>
         <SiteFooter />
         <AnalyticsProvider />

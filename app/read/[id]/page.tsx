@@ -2,7 +2,9 @@
 
 import { use, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { FiCheck, FiCopy, FiEye, FiAlertTriangle, FiClock } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiUnlock } from 'react-icons/fi';
+import { Panel, Status, ghostBtn, primaryBtn } from '@/components/Panel';
+import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import { decryptFromSharing } from '@/lib/crypto-client';
 
@@ -14,33 +16,18 @@ function subscribeToHash(onChange: () => void) {
 const getHashKey = () => window.location.hash.replace(/^#/, '');
 const getServerHashKey = () => null;
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-[60vh] max-w-xl items-center justify-center px-4 py-12">
-      <div className="w-full rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-        {children}
-      </div>
-    </main>
-  );
-}
-
 function Problem({ title, text }: { title: string; text: string }) {
   return (
-    <Shell>
-      <div className="text-center">
-        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft text-danger">
-          <FiAlertTriangle className="h-6 w-6" aria-hidden="true" />
-        </span>
-        <h1 className="text-xl font-semibold">{title}</h1>
-        <p className="mt-2 text-muted">{text}</p>
-        <Link
-          href="/"
-          className="mt-6 inline-flex min-h-12 items-center rounded-lg bg-brand px-5 font-semibold text-brand-fg hover:bg-brand-hover"
-        >
-          Create your own secret link
+    <Panel>
+      <Status icon={FiAlertTriangle} tone="danger" title={title}>
+        {text}
+      </Status>
+      <div className="mt-8 flex justify-center">
+        <Link href="/" className={primaryBtn}>
+          Create your own link
         </Link>
       </div>
-    </Shell>
+    </Panel>
   );
 }
 
@@ -95,9 +82,11 @@ export default function ReadMessagePage({
 
   if (hashKey === null) {
     return (
-      <Shell>
-        <p className="text-center text-muted">Loading…</p>
-      </Shell>
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Loading
+        </p>
+      </Panel>
     );
   }
 
@@ -105,7 +94,7 @@ export default function ReadMessagePage({
     return (
       <Problem
         title="This message is gone"
-        text="It was already read, has expired, or never existed. For your safety, secret links work only as many times as the sender allowed."
+        text="It was already read, has expired, or never existed."
       />
     );
   }
@@ -114,7 +103,7 @@ export default function ReadMessagePage({
     return (
       <Problem
         title="This link is incomplete"
-        text="The decryption key is missing or damaged, so the message can’t be unlocked. Ask the sender for the full link. Copy everything, including the part after the #."
+        text="The key is missing or damaged. Ask the sender for the full link, including everything after the #."
       />
     );
   }
@@ -122,44 +111,40 @@ export default function ReadMessagePage({
   if (message !== null && meta) {
     const lastView = meta.viewsRemaining === 0;
     return (
-      <Shell>
+      <Panel wide>
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-lg font-semibold">Your secret message</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Your secret</h1>
           <button
             type="button"
             onClick={copy}
-            className="flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2"
+            className="flex min-h-11 min-w-28 items-center justify-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
           >
             {copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
-            {copied ? 'Copied' : 'Copy'}
+            <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
 
-        <div className="mt-4 max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface-2 p-4 text-[15px] leading-relaxed">
+        <div className="mt-6 max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bg p-5 font-mono text-sm leading-relaxed">
           {message}
         </div>
 
-        <div
-          className={`mt-4 flex items-start gap-2 rounded-lg p-3 text-sm ${lastView ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'}`}
+        <p
+          className={`mt-6 flex items-start gap-3 rounded-lg p-3.5 text-sm ${lastView ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'}`}
         >
           <FiClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p>
+          <span>
             {lastView
-              ? 'This message has now been destroyed. Copy it before you leave. It can’t be shown again.'
-              : `${meta.viewsRemaining} more view${meta.viewsRemaining === 1 ? '' : 's'} allowed. Destroyed on ${new Date(meta.ttl).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} at the latest.`}
-          </p>
-        </div>
+              ? 'Now destroyed. Copy it before you leave. It can’t be shown again.'
+              : `${meta.viewsRemaining} more view${meta.viewsRemaining === 1 ? '' : 's'} allowed. Deleted by ${new Date(meta.ttl).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} at the latest.`}
+          </span>
+        </p>
 
-        <div className="mt-6 flex flex-col items-start justify-between gap-3 border-t border-line pt-5 sm:flex-row sm:items-center">
-          <p className="text-sm text-muted">Need to send a secret back?</p>
-          <Link
-            href="/"
-            className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover"
-          >
-            Create a secret link
+        <div className="mt-8 flex justify-end">
+          <Link href="/" className={ghostBtn}>
+            Send a secret back
           </Link>
         </div>
-      </Shell>
+      </Panel>
     );
   }
 
@@ -167,35 +152,26 @@ export default function ReadMessagePage({
     return (
       <Problem
         title="This link is incomplete"
-        text="The decryption key is missing. Ask the sender for the full link. Copy everything, including the part after the #."
+        text="The key is missing. Ask the sender for the full link, including everything after the #."
       />
     );
   }
 
   return (
-    <Shell>
-      <div className="text-center">
-        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
-          <FiEye className="h-6 w-6" aria-hidden="true" />
-        </span>
-        <h1 className="text-xl font-semibold">Someone sent you a secret</h1>
-        <p className="mt-2 text-muted">
-          It is encrypted and will be shown on this device only. Once opened,
-          it may be destroyed and can’t be recovered.
-        </p>
-        <button
-          type="button"
-          onClick={onReveal}
-          disabled={busy}
-          className="mt-6 min-h-14 w-full rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-60"
-        >
-          {busy ? 'Decrypting…' : 'Reveal message'}
-        </button>
-        <p className="mt-4 text-xs text-muted">
-          Zero-knowledge: decrypted in your browser. NoneKnow never sees the
-          content.
-        </p>
-      </div>
-    </Shell>
+    <Panel>
+      <Status icon={FiEye} title="Someone sent you a secret">
+        It is shown on this device only. Once opened, it may be destroyed for
+        good.
+      </Status>
+      <button
+        type="button"
+        onClick={onReveal}
+        disabled={busy}
+        className="mt-8 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-60"
+      >
+        {busy ? <Spinner /> : <FiUnlock aria-hidden="true" />}
+        {busy ? 'Decrypting' : 'Reveal message'}
+      </button>
+    </Panel>
   );
 }
