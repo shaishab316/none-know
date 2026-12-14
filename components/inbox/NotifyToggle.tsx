@@ -28,9 +28,16 @@ const noopSubscribe = () => () => {};
 const canPush = () =>
   'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
-type Props = { id: string; authToken: string; serverEndpoints: string[] };
+type Props = {
+  id: string;
+  authToken: string;
+  /** Keep this reference stable (state or a constant), or the status re-checks every render. */
+  serverEndpoints: string[];
+  /** Private link to reopen on tap. Defaults to the current page. */
+  manageUrl?: string;
+};
 
-export default function NotifyToggle({ id, authToken, serverEndpoints }: Props) {
+export default function NotifyToggle({ id, authToken, serverEndpoints, manageUrl }: Props) {
   const sub = trpc.inbox.subscribePush.useMutation();
   const unsub = trpc.inbox.unsubscribePush.useMutation();
   const supported = useSyncExternalStore(noopSubscribe, canPush, () => false);
@@ -77,7 +84,7 @@ export default function NotifyToggle({ id, authToken, serverEndpoints }: Props) 
       const auth = json.keys?.auth;
       if (!p256dh || !auth) throw new Error('no keys');
       await sub.mutateAsync({ id, authToken, endpoint: s.endpoint, p256dh, auth });
-      await saveUrl(window.location.href);
+      await saveUrl(manageUrl ?? window.location.href);
       setOn(true);
     } catch {
       setMsg('Couldn’t turn on notifications. Try again.');
@@ -112,6 +119,13 @@ export default function NotifyToggle({ id, authToken, serverEndpoints }: Props) 
           <p className="flex items-center gap-2 text-sm font-medium">
             {on ? <FiBell className="text-brand" aria-hidden="true" /> : <FiBellOff aria-hidden="true" />}
             Notify me of new messages
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                on ? 'bg-brand/15 text-brand' : 'bg-surface-2 text-muted'
+              }`}
+            >
+              {on ? 'On' : 'Off'}
+            </span>
           </p>
           <p className="mt-1 text-xs text-muted">
             A ping with no content. Your browser’s push service learns that a message arrived, never what it says.
@@ -124,7 +138,7 @@ export default function NotifyToggle({ id, authToken, serverEndpoints }: Props) 
           disabled={busy}
           className="flex min-h-11 shrink-0 items-center rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
         >
-          {on ? 'Turn off' : 'Turn on'}
+          {busy ? '…' : on ? 'Turn off' : 'Turn on'}
         </button>
       </div>
       {msg && <p role="alert" className="mt-2 text-xs text-danger">{msg}</p>}

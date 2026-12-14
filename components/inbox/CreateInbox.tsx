@@ -13,6 +13,7 @@ import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import ActionRow from '@/components/inbox/ActionRow';
+import NotifyToggle from '@/components/inbox/NotifyToggle';
 import { DownloadButton } from '@/components/inbox/PhraseDownload';
 import { Fingerprint } from '@/components/inbox/KeyBadge';
 import { entropyToPhrase } from '@/lib/recovery-phrase';
@@ -35,8 +36,11 @@ import { createPasskeyFactor, passkeysSupported } from '@/lib/passkey';
 import { MIN_PASSWORD_LENGTH } from '@/shared/dto/inbox.dto';
 
 const noopSubscribe = () => () => {};
+const NO_ENDPOINTS: string[] = [];
 
 type Result = {
+  id: string;
+  authToken: string;
   sendLink: string;
   manageLink: string;
   short: string;
@@ -134,6 +138,8 @@ export default function CreateInbox() {
       const fp = await fingerprint(publicKey);
       const origin = window.location.origin;
       setResult({
+        id,
+        authToken,
         sendLink: `${origin}/send/${id}#${fp.full}`,
         manageLink: `${origin}/inbox/${id}#${toB64(ownerToken)}`,
         short: fp.short,
@@ -201,6 +207,13 @@ export default function CreateInbox() {
             />
           )}
         </section>
+
+        <NotifyToggle
+          id={result.id}
+          authToken={result.authToken}
+          serverEndpoints={NO_ENDPOINTS}
+          manageUrl={result.manageLink}
+        />
 
         {!result.words && (
           <p className="text-sm text-muted">
