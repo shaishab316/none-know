@@ -21,6 +21,9 @@ export default function SiteFooter() {
           <Link href="/security" className={LINK}>
             Security
           </Link>
+          <Link href="/terms" className={LINK}>
+            Terms
+          </Link>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={LINK}>
             Source
           </a>

@@ -254,6 +254,8 @@ function formatRemaining(ms: number) {
   const d = Math.floor(min / 1440);
   const h = Math.floor((min % 1440) / 60);
   const m = min % 60;
+  if (d >= 365) return `${Math.floor(d / 365)}y ${Math.floor((d % 365) / 30)}mo`;
+  if (d >= 30) return `${Math.floor(d / 30)}mo ${d % 30}d`;
   if (d) return `${d}d ${h}h`;
   if (h) return `${h}h ${m}m`;
   return `${m} min`;

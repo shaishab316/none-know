@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import ModePage from '@/components/ModePage';
-import CreateInbox from '@/components/inbox/CreateInbox';
 
 export const metadata: Metadata = {
   title: 'Receive passwords securely: create a private encrypted inbox',
@@ -10,13 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function InboxPage() {
-  return (
-    <ModePage
-      mode="receive"
-      title="Receive a secret only you can open."
-      subtitle="Share a link. Unlock with a password or passkey."
-    >
-      <CreateInbox />
-    </ModePage>
-  );
+  return <ModePage initial="receive" />;
 }

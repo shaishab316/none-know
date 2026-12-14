@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const MAX_EXPIRY_MINUTES = 60 * 24 * 30; // 30 days — nothing is stored forever
+export const MAX_EXPIRY_MINUTES = 60 * 24 * 365 * 5; // 5 years — always bounded
 export const MAX_VIEWS = 100;
 
 /** Random 128-bit id, base64url (22 chars). Unguessable by design. */

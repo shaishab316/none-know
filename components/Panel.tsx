@@ -12,7 +12,7 @@ export function Panel({
     <main
       className={`mx-auto flex min-h-[70vh] items-center justify-center px-5 py-16 ${wide ? 'max-w-2xl' : 'max-w-lg'}`}
     >
-      <div className="pop w-full rounded-2xl border border-line bg-surface p-7 shadow-sm sm:p-9">
+      <div className="pop w-full rounded-2xl border border-line bg-surface/80 p-7 shadow-sm backdrop-blur-xl sm:p-9">
         {children}
       </div>
     </main>

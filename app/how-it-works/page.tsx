@@ -61,7 +61,7 @@ export default function HowItWorksPage() {
       <p className="mt-16 flex items-center gap-3 text-muted">
         <FiEye className="h-5 w-5 shrink-0" aria-hidden="true" />
         <span>
-          Verify it: every form has a “Server receives” panel.
+          Verify it: watch your browser’s Network tab. Only ciphertext leaves.
         </span>
       </p>
 

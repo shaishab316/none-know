@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpBatchLink } from '@trpc/client';
 import { useState } from 'react';
 import { trpc } from '@/utils/trpc';
-import { requestLogLink } from '@/lib/request-log';
 
 export default function TRPCProvider({
   children,
@@ -15,7 +14,6 @@ export default function TRPCProvider({
   const [trpcClient] = useState(() =>
     trpc.createClient({
       links: [
-        requestLogLink,
         httpBatchLink({
           url: '/api/trpc',
         }),

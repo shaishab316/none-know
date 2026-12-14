@@ -89,7 +89,7 @@ export default function SecurityPage() {
             [FiHash, 'A random ID, the view limit and the expiry'],
             [FiClock, 'Rate-limit counters from a keyed IP hash, gone within an hour'],
           ]}
-          note="Everything is deleted at the limit, or after 30 days at most."
+          note="Everything is deleted at the limit, or after 5 years at most."
         />
         <Group
           icon={FiEyeOff}

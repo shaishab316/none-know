@@ -12,7 +12,7 @@ Share sensitive information safely. Messages are encrypted and automatically del
 ## Features
 
 - Zero-knowledge: AES-256-GCM encryption happens in the browser; the key lives only in the URL `#fragment`
-- Self-destruct after N views (atomic, race-free) or after 5 min – 30 days
+- Self-destruct after N views (atomic, race-free) or after 1 min – 5 years
 - No account, no cookies, no ads
 - **Secure Inbox** (`/inbox`): receive secrets via public-key encryption (ECDH P-256 + HKDF + AES-256-GCM). Private key wrapped by private-link secret + password (PBKDF2) or passkey (WebAuthn PRF); sender verifies a pinned key fingerprint
 - **Abuse protection**: Turnstile on every write, per-client rate limits (hashed IP, auto-expiring counters, no new env var), 100 KB message cap checked in bytes on client and server, request-size and batch caps, per-inbox message cap

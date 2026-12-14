@@ -6,9 +6,8 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiLock, FiShield, FiSlash } from 'react-icons/fi';
 import { Panel, Status, ghostBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
+import TermsCheck from '@/components/TermsCheck';
 import FocusField from '@/components/FocusField';
-import ServerView from '@/components/ServerView';
-import { toFields } from '@/lib/request-log';
 import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
@@ -31,6 +30,7 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
   const [fp, setFp] = useState<{ full: string; short: string } | null>(null);
   const [text, setText] = useState('');
   const [captcha, setCaptcha] = useState('');
+  const [agree, setAgree] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
@@ -111,20 +111,11 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
   }
 
   const bytes = byteLength(text);
-  const preview = {
-    path: 'inbox.submit',
-    fields: toFields({
-      id,
-      ephemeralPublicKey: 'x'.repeat(87),
-      cipher: 'x'.repeat(Math.ceil(((bytes || 1) + 28) * 4 / 3)),
-      captchaToken: 'x',
-    }),
-  };
   const tooLong = bytes > MAX_MESSAGE_BYTES;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !captcha || !publicKey || tooLong) return;
+    if (!text.trim() || !captcha || !publicKey || tooLong || !agree) return;
     setBusy(true);
     setError('');
     try {
@@ -216,14 +207,11 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
           </p>
         )}
 
-        <ServerView
-          preview={preview}
-          stays={['Your message text', 'A name or account. There is none.']}
-        />
+        <TermsCheck checked={agree} onChange={setAgree} />
 
         <button
           type="submit"
-          disabled={busy || !text.trim() || !captcha || tooLong}
+          disabled={busy || !text.trim() || !captcha || tooLong || !agree}
           className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? <Spinner /> : <FiLock aria-hidden="true" />}

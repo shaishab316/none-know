@@ -8,5 +8,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/inbox`, priority: 0.9, changeFrequency: 'monthly' },
     { url: `${SITE_URL}/use-cases`, priority: 0.9, changeFrequency: 'monthly' },
     { url: `${SITE_URL}/security`, priority: 0.8, changeFrequency: 'monthly' },
+    { url: `${SITE_URL}/terms`, priority: 0.3, changeFrequency: 'yearly' },
   ];
 }

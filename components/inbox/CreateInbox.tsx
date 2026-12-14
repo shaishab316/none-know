@@ -5,9 +5,7 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
 import Limits from '@/components/Limits';
-import TrustRow from '@/components/TrustRow';
-import ServerView from '@/components/ServerView';
-import { toFields } from '@/lib/request-log';
+import TermsCheck from '@/components/TermsCheck';
 import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
 import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
@@ -39,32 +37,13 @@ export default function CreateInbox() {
   const [expires, setExpires] = useState<number | null>(60 * 24 * 7);
   const [limit, setLimit] = useState(5);
   const [captcha, setCaptcha] = useState('');
+  const [agree, setAgree] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   const [supportsPasskey] = useState(passkeysSupported);
 
   const create = trpc.inbox.create.useMutation();
-
-  const preview = {
-    path: 'inbox.create',
-    fields: toFields({
-      publicKey: 'x'.repeat(87),
-      wrappedPrivateKey: 'x'.repeat(222),
-      method,
-      salt: 'x'.repeat(method === 'password' ? 22 : 43),
-      iterations: method === 'password' ? PBKDF2_ITERATIONS : 0,
-      authToken: 'x',
-      expiresInMinutes: expires ?? 0,
-      maxMessages: limit,
-      captchaToken: 'x',
-    }),
-  };
-  const stays = [
-    method === 'password' ? 'Your password' : 'Your passkey',
-    'The secret in your private link (after the #)',
-    'Your private key in readable form. Only a locked copy is uploaded.',
-  ];
 
   const bits = estimateBits(password);
   const strength =
@@ -84,6 +63,7 @@ export default function CreateInbox() {
       if (password !== confirm) return setError('The passwords don’t match.');
     }
     if (expires === null) return setError('Fix the inbox lifetime first.');
+    if (!agree) return setError('Please accept the Terms to continue.');
     if (!captcha) return setError('Please wait for the human check to finish.');
 
     try {
@@ -334,19 +314,17 @@ export default function CreateInbox() {
         </p>
       )}
 
-      <ServerView preview={preview} stays={stays} />
+      <TermsCheck checked={agree} onChange={setAgree} />
 
       <button
         type="submit"
         data-tour="create"
-        disabled={!!busy || !captcha || expires === null}
+        disabled={!!busy || !captcha || expires === null || !agree}
         className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? <Spinner /> : <FiLock aria-hidden="true" />}
         {busy || 'Create inbox'}
       </button>
-
-      <TrustRow />
     </form>
   );
 }

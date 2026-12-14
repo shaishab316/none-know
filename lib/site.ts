@@ -13,7 +13,7 @@ export const FAQ = [
   },
   {
     q: 'What happens after the message is read?',
-    a: 'By default the message is permanently deleted after the first view. You can also allow a few more views and choose an expiry from 5 minutes up to 30 days. Whichever limit is reached first destroys the message.',
+    a: 'By default the message is permanently deleted after the first view. You can also allow a few more views and choose an expiry from 1 minute up to 5 years. Whichever limit is reached first destroys the message.',
   },
   {
     q: 'How do I share a password securely?',

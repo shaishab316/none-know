@@ -37,14 +37,6 @@ const STEPS: Record<Mode, DriveStep[]> = {
       },
     },
     {
-      element: '[data-tour="server"]',
-      popover: {
-        title: 'See what we receive',
-        description:
-          'Open this to check the exact request. Your text and key are never in it.',
-      },
-    },
-    {
       element: '[data-tour="create"]',
       popover: {
         title: 'Create the link',
@@ -75,14 +67,6 @@ const STEPS: Record<Mode, DriveStep[]> = {
       popover: {
         title: 'Set the limits',
         description: 'How many messages it takes, and how long it stays open.',
-      },
-    },
-    {
-      element: '[data-tour="server"]',
-      popover: {
-        title: 'See what we receive',
-        description:
-          'Only your public key and a locked private key. Never your password.',
       },
     },
     {

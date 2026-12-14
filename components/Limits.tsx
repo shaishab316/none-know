@@ -6,6 +6,8 @@ const UNITS = [
   { key: 'minutes', label: 'minutes', one: 'minute', per: 1 },
   { key: 'hours', label: 'hours', one: 'hour', per: 60 },
   { key: 'days', label: 'days', one: 'day', per: 1440 },
+  { key: 'months', label: 'months', one: 'month', per: 43_200 }, // 30 days
+  { key: 'years', label: 'years', one: 'year', per: 525_600 }, // 365 days
 ] as const;
 type Unit = (typeof UNITS)[number];
 
@@ -110,7 +112,7 @@ export default function Limits({
           aria-invalid={!timeOk}
           aria-describedby={timeOk ? undefined : `${id}-err`}
           onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setTime(e.target.value.replace(/\D/g, '').slice(0, 5), unit)}
+          onChange={(e) => setTime(e.target.value.replace(/\D/g, '').slice(0, 4), unit)}
           className={`${FIELD} w-20 text-center tabular-nums`}
         />
         <select

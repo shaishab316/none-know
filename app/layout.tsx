@@ -7,6 +7,7 @@ import SiteHeader from '@/components/SiteHeader';
 import SiteFooter from '@/components/SiteFooter';
 import AnalyticsProvider from '@/components/AnalyticsProvider';
 import JsonLd from '@/components/JsonLd';
+import Backdrop from '@/components/Backdrop';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { KEYWORDS } from '@/lib/usecases';
 
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f6f7fb' },
+    { media: '(prefers-color-scheme: light)', color: '#eaf0fb' },
     { media: '(prefers-color-scheme: dark)', color: '#0b1325' },
   ],
 };
@@ -71,6 +72,7 @@ export default async function RootLayout({
         >
           Skip to content
         </a>
+        <Backdrop />
         <SiteHeader />
         <div id="main" className="flex-1">
           <TRPCProvider>
