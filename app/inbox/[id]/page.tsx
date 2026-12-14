@@ -26,6 +26,7 @@ import {
 import ActionRow from '@/components/inbox/ActionRow';
 import { timeLeft, useNow } from '@/lib/time';
 import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
+import NotifyToggle from '@/components/inbox/NotifyToggle';
 import PhraseDownload from '@/components/inbox/PhraseDownload';
 import { entropyToPhrase } from '@/lib/recovery-phrase';
 import { Panel, Status, primaryBtn } from '@/components/Panel';
@@ -61,6 +62,8 @@ type OpenedInbox = {
   credentialId: string | null;
   wrappedPrivateKey: string;
   hasRecovery: boolean;
+  pushAvailable: boolean;
+  pushEndpoints: string[];
   publicKey: string;
   expiresAt: Date | string;
   maxMessages: number;
@@ -484,6 +487,10 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         )}
 
         <MessageList messages={messages} onDelete={remove} />
+
+        {meta.pushAvailable && (
+          <NotifyToggle id={id} authToken={authToken} serverEndpoints={meta.pushEndpoints} />
+        )}
 
         {words && (
           <div className="pop space-y-3 rounded-xl border border-line p-5">

@@ -15,6 +15,8 @@ export interface IInbox extends Document<string> {
   /** SHA-256 (hex) of the delete token, which can only be derived by unlocking the key. */
   deleteHash?: string;
   recoveryWrapped?: string;
+  /** Browser push subscriptions (max 3). Used only to say "you have a message". */
+  push: { endpoint: string; p256dh: string; auth: string }[];
   maxMessages: number;
   submissions: {
     _id: mongoose.Types.ObjectId;
@@ -38,6 +40,19 @@ const InboxSchema = new Schema<IInbox>(
     recoveryHash: { type: String },
     deleteHash: { type: String },
     recoveryWrapped: { type: String },
+    push: {
+      type: [
+        new Schema(
+          {
+            endpoint: { type: String, required: true },
+            p256dh: { type: String, required: true },
+            auth: { type: String, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     maxMessages: { type: Number, required: true, min: 1 },
     submissions: {
       type: [

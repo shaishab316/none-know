@@ -59,3 +59,17 @@ export const SubmitSchema = z.object({
   cipher: b64u(38, 140_000),
   captchaToken: z.string().min(1).max(4096),
 });
+
+export const PushSubSchema = z.object({
+  id: InboxIdSchema,
+  authToken: AuthTokenSchema,
+  endpoint: z.string().url().max(2048),
+  p256dh: b64u(80, 100),
+  auth: b64u(20, 30),
+});
+
+export const PushUnsubSchema = z.object({
+  id: InboxIdSchema,
+  authToken: AuthTokenSchema,
+  endpoint: z.string().url().max(2048),
+});

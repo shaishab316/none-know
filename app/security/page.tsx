@@ -22,6 +22,7 @@ import {
   FiUsers,
   FiCpu,
   FiMaximize,
+  FiBell,
 } from 'react-icons/fi';
 import { REPO_URL } from '@/lib/site';
 
@@ -147,6 +148,13 @@ export default function SecurityPage() {
             [FiGithub, 'You trust the code served to you. It’s open source and self-hostable'],
             [FiCpu, 'Malware on a device can see what you type'],
             [FiType, 'A recipient can copy a message once it’s open'],
+          ]}
+        />
+        <Group
+          icon={FiBell}
+          title="Notifications (optional)"
+          items={[
+            [FiBell, 'If you turn them on, we store your browser’s push address to say “new message”. The ping has no content'],
           ]}
         />
         <Group

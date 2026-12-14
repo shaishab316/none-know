@@ -7,6 +7,8 @@ import {
   CreateInboxSchema,
   DeleteTokenSchema,
   InboxIdSchema,
+  PushSubSchema,
+  PushUnsubSchema,
   RecoverSchema,
   SetRecoverySchema,
   SubmissionIdSchema,
@@ -15,6 +17,7 @@ import {
 import { connectDB } from '@/lib/db';
 import { verifyCaptcha } from '@/lib/captcha';
 import Inbox from '@/models/Inbox';
+import { isAllowedEndpoint, notify, pushEnabled } from '@/lib/push';
 
 /**
  * Secure inbox router (asymmetric, zero-knowledge).
@@ -155,6 +158,18 @@ export const inboxRouter = router({
         message: 'This inbox is full, expired or does not exist',
       });
     }
+    // Best effort: a failed notification must never fail the send.
+    if (pushEnabled) {
+      try {
+        const box = await Inbox.findById(input.id, { push: 1 });
+        const dead = await notify(box?.push ?? []);
+        if (dead.length) {
+          await Inbox.updateOne({ _id: input.id }, { $pull: { push: { endpoint: { $in: dead } } } });
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     return { ok: true as const };
   }),
 
@@ -171,6 +186,8 @@ export const inboxRouter = router({
         credentialId: inbox.credentialId ?? null,
         wrappedPrivateKey: inbox.wrappedPrivateKey,
         hasRecovery: !!inbox.recoveryHash,
+        pushAvailable: pushEnabled,
+        pushEndpoints: inbox.push.map((p) => p.endpoint),
         publicKey: inbox.publicKey,
         expiresAt: inbox.ttl,
         maxMessages: inbox.maxMessages,
@@ -208,6 +225,30 @@ export const inboxRouter = router({
           },
         },
       );
+      return { ok: true as const };
+    }),
+
+  /** Owner only. Registers this browser for a content-free "new message" ping. */
+  subscribePush: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
+    .input(PushSubSchema)
+    .mutation(async ({ input }) => {
+      if (!pushEnabled || !isAllowedEndpoint(input.endpoint)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Notifications aren’t available here.' });
+      }
+      const inbox = await requireOwner(input.id, input.authToken);
+      const rest = inbox.push.filter((p) => p.endpoint !== input.endpoint).slice(-2);
+      inbox.push = [...rest, { endpoint: input.endpoint, p256dh: input.p256dh, auth: input.auth }];
+      await inbox.save();
+      return { ok: true as const };
+    }),
+
+  unsubscribePush: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
+    .input(PushUnsubSchema)
+    .mutation(async ({ input }) => {
+      await requireOwner(input.id, input.authToken);
+      await Inbox.updateOne({ _id: input.id }, { $pull: { push: { endpoint: input.endpoint } } });
       return { ok: true as const };
     }),
 
