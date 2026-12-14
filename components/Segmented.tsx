@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 type Option<T> = { label: string; value: T };
 
-/** Accessible radio group styled as a segmented control. */
+/** For a real either/or choice (not a quantity): radio group as a switch. */
 export default function Segmented<T extends string | number>({
   legend,
   options,
@@ -26,9 +26,7 @@ export default function Segmented<T extends string | number>({
           <label
             key={o.value}
             className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 text-center text-sm font-medium transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--ring)] ${
-              value === o.value
-                ? 'bg-surface text-fg shadow-sm'
-                : 'text-muted hover:text-fg'
+              value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg'
             }`}
           >
             <input

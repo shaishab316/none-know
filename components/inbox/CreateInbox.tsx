@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
+import NumberStepper from '@/components/NumberStepper';
+import DurationField, { describeMinutes } from '@/components/DurationField';
+import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
+import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import CopyField from '@/components/CopyField';
@@ -23,13 +27,6 @@ import { friendlyError } from '@/lib/errors';
 import { createPasskeyFactor, passkeysSupported } from '@/lib/passkey';
 import { MIN_PASSWORD_LENGTH } from '@/shared/dto/inbox.dto';
 
-const EXPIRY = [
-  { label: '1 day', value: 60 * 24 },
-  { label: '7 days', value: 60 * 24 * 7 },
-  { label: '30 days', value: 60 * 24 * 30 },
-];
-const LIMITS = [1, 5, 10];
-
 type Result = { sendLink: string; manageLink: string; short: string; expiresAt: string };
 
 export default function CreateInbox() {
@@ -37,7 +34,7 @@ export default function CreateInbox() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
-  const [expires, setExpires] = useState(60 * 24 * 7);
+  const [expires, setExpires] = useState<number | null>(60 * 24 * 7);
   const [limit, setLimit] = useState(5);
   const [captcha, setCaptcha] = useState('');
   const [busy, setBusy] = useState('');
@@ -64,6 +61,7 @@ export default function CreateInbox() {
       }
       if (password !== confirm) return setError('The passwords don’t match.');
     }
+    if (expires === null) return setError('Fix the inbox lifetime first.');
     if (!captcha) return setError('Please wait for the human check to finish.');
 
     try {
@@ -283,13 +281,28 @@ export default function CreateInbox() {
         </p>
       )}
 
-      <Segmented legend="Stays open for" options={EXPIRY} value={expires} onChange={setExpires} />
-      <Segmented
-        legend="Accepts up to"
-        options={LIMITS.map((n) => ({ label: `${n} message${n > 1 ? 's' : ''}`, value: n }))}
-        value={limit}
-        onChange={setLimit}
-      />
+      <div className="space-y-6">
+        <DurationField
+          label="Stays open for"
+          initialMinutes={60 * 24 * 7}
+          min={60}
+          max={MAX_EXPIRY_MINUTES}
+          onChange={setExpires}
+        />
+        <NumberStepper
+          label="Accepts up to"
+          value={limit}
+          onChange={setLimit}
+          min={1}
+          max={MAX_INBOX_MESSAGES}
+          suffix={(n) => (n === 1 ? 'message' : 'messages')}
+        />
+        <p className="text-sm text-muted" aria-live="polite">
+          {expires === null
+            ? 'Fix the time above to continue.'
+            : `Closes after ${limit} ${limit === 1 ? 'message' : 'messages'} or ${describeMinutes(expires)}.`}
+        </p>
+      </div>
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}
@@ -311,7 +324,7 @@ export default function CreateInbox() {
 
       <button
         type="submit"
-        disabled={!!busy || !captcha}
+        disabled={!!busy || !captcha || expires === null}
         className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? <Spinner /> : <FiLock aria-hidden="true" />}

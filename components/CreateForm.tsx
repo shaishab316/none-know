@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import RotatingQr from './RotatingQr';
 import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiLock, FiSmartphone } from 'react-icons/fi';
-import Segmented from './Segmented';
+import NumberStepper from './NumberStepper';
+import DurationField, { describeMinutes } from './DurationField';
+import { MAX_EXPIRY_MINUTES, MAX_VIEWS } from '@/shared/dto/message.dto';
 import Spinner from './Spinner';
 import { trpc } from '@/utils/trpc';
 import { encryptForSharing } from '@/lib/crypto-client';
@@ -12,23 +14,10 @@ import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 
 
-const EXPIRY = [
-  { label: '5 min', minutes: 5 },
-  { label: '1 hour', minutes: 60 },
-  { label: '1 day', minutes: 60 * 24 },
-  { label: '7 days', minutes: 60 * 24 * 7 },
-] as const;
-
-const VIEWS = [
-  { label: '1 view', value: 1 },
-  { label: '3 views', value: 3 },
-  { label: '10 views', value: 10 },
-] as const;
-
 export default function CreateForm() {
   const [text, setText] = useState('');
   const [maxView, setMaxView] = useState<number>(1);
-  const [minutes, setMinutes] = useState<number>(60 * 24);
+  const [minutes, setMinutes] = useState<number | null>(60 * 24);
   const [captchaToken, setCaptchaToken] = useState('');
   const [error, setError] = useState('');
   const [key, setKey] = useState('');
@@ -45,7 +34,7 @@ export default function CreateForm() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !captchaToken || tooLong) return;
+    if (!text.trim() || !captchaToken || tooLong || minutes === null) return;
     setError('');
     try {
       const { cipher, key } = await encryptForSharing(text);
@@ -206,18 +195,28 @@ export default function CreateForm() {
         </p>
       )}
 
-      <Segmented
-        legend="Delete after"
-        options={VIEWS}
-        value={maxView}
-        onChange={setMaxView}
-      />
-      <Segmented
-        legend="Or after"
-        options={EXPIRY.map((e) => ({ label: e.label, value: e.minutes }))}
-        value={minutes}
-        onChange={setMinutes}
-      />
+      <div className="space-y-6">
+        <NumberStepper
+          label="Delete after"
+          value={maxView}
+          onChange={setMaxView}
+          min={1}
+          max={MAX_VIEWS}
+          suffix={(n) => (n === 1 ? 'view' : 'views')}
+        />
+        <DurationField
+          label="Or after this long"
+          initialMinutes={60 * 24}
+          min={1}
+          max={MAX_EXPIRY_MINUTES}
+          onChange={setMinutes}
+        />
+        <p className="text-sm text-muted" aria-live="polite">
+          {minutes === null
+            ? 'Fix the time above to continue.'
+            : `Gone after ${maxView} ${maxView === 1 ? 'view' : 'views'} or ${describeMinutes(minutes)}, whichever comes first.`}
+        </p>
+      </div>
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}
@@ -239,7 +238,7 @@ export default function CreateForm() {
 
       <button
         type="submit"
-        disabled={busy || !text.trim() || !captchaToken || tooLong}
+        disabled={busy || !text.trim() || !captchaToken || tooLong || minutes === null}
         className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? <Spinner /> : <FiLock aria-hidden="true" />}
