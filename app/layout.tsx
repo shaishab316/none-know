@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
-import { ViewTransition } from 'react';
 import { headers } from 'next/headers';
 import './globals.css';
 import TRPCProvider from '@/components/TRPCProvider';
@@ -75,7 +74,7 @@ export default async function RootLayout({
         <SiteHeader />
         <div id="main" className="flex-1">
           <TRPCProvider>
-            <ViewTransition>{children}</ViewTransition>
+            {children}
           </TRPCProvider>
         </div>
         <SiteFooter />

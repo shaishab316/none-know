@@ -5,6 +5,7 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
 import Limits from '@/components/Limits';
+import TrustRow from '@/components/TrustRow';
 import ServerView from '@/components/ServerView';
 import { toFields } from '@/lib/request-log';
 import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
@@ -344,6 +345,8 @@ export default function CreateInbox() {
         {busy ? <Spinner /> : <FiLock aria-hidden="true" />}
         {busy || 'Create inbox'}
       </button>
+
+      <TrustRow />
     </form>
   );
 }

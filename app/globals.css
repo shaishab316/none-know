@@ -155,21 +155,16 @@ a[class*='bg-brand']:active {
 }
 
 /* ---------- View transitions (route changes) ---------- */
-::view-transition-old(root) {
-  animation: 80ms linear both vt-out;
+/* Header and footer stay put; only the page between them changes. */
+::view-transition-group(site-header),
+::view-transition-group(site-footer) {
+  animation-duration: 0s;
 }
+/* One short crossfade: old and new overlap instead of taking turns. */
+::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: 120ms ease-out both vt-in;
-}
-@keyframes vt-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-in {
-  from {
-    opacity: 0;
-  }
+  animation-duration: 110ms;
+  animation-timing-function: ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

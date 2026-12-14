@@ -1,4 +1,27 @@
 import type { Metadata } from 'next';
+import type { IconType } from 'react-icons';
+import {
+  FiActivity,
+  FiAlertTriangle,
+  FiBarChart2,
+  FiClock,
+  FiDatabase,
+  FiEyeOff,
+  FiGithub,
+  FiHash,
+  FiInbox,
+  FiKey,
+  FiLock,
+  FiMousePointer,
+  FiShield,
+  FiSmartphone,
+  FiTrash2,
+  FiType,
+  FiUserX,
+  FiUsers,
+  FiCpu,
+  FiMaximize,
+} from 'react-icons/fi';
 import { REPO_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -8,16 +31,47 @@ export const metadata: Metadata = {
   alternates: { canonical: '/security' },
 };
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+type Item = [IconType, string];
+
+function Group({
+  id,
+  icon: Icon,
+  title,
+  items,
+  note,
+  tone = 'brand',
+}: {
+  id?: string;
+  icon: IconType;
+  title: string;
+  items: Item[];
+  note?: string;
+  tone?: 'brand' | 'danger';
+}) {
   return (
-    <section className="mt-14">
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-      <div className="mt-4 space-y-4 leading-relaxed text-muted">{children}</div>
+    <section id={id} className="scroll-mt-24 py-10">
+      <h2 className="flex items-center gap-3 text-lg font-semibold tracking-tight">
+        <span
+          className={`flex h-9 w-9 items-center justify-center rounded-lg ${
+            tone === 'danger' ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'
+          }`}
+        >
+          <Icon className="h-5 w-5" aria-hidden="true" />
+        </span>
+        {title}
+      </h2>
+      <ul className="mt-6 space-y-4">
+        {items.map(([I, text]) => (
+          <li key={text} className="flex items-start gap-4">
+            <I className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+            <span className="leading-relaxed">{text}</span>
+          </li>
+        ))}
+      </ul>
+      {note && <p className="mt-6 text-sm text-muted">{note}</p>}
     </section>
   );
 }
-
-const LIST = 'list-disc space-y-2 pl-5 marker:text-line';
 
 export default function SecurityPage() {
   return (
@@ -25,103 +79,94 @@ export default function SecurityPage() {
       <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
         Security and privacy
       </h1>
-      <p
-        className="rise mt-5 text-lg leading-relaxed text-muted"
-        style={{ '--i': 1 } as React.CSSProperties}
-      >
-        What we store, what we never see, and where the limits are.
+
+      <div className="mt-8 divide-y divide-line">
+        <Group
+          icon={FiDatabase}
+          title="What we store"
+          items={[
+            [FiLock, 'Ciphertext we can’t decrypt'],
+            [FiHash, 'A random ID, the view limit and the expiry'],
+            [FiClock, 'Rate-limit counters from a keyed IP hash, gone within an hour'],
+          ]}
+          note="Everything is deleted at the limit, or after 30 days at most."
+        />
+        <Group
+          icon={FiEyeOff}
+          title="What we never see"
+          items={[
+            [FiType, 'Your message'],
+            [FiKey, 'The key. It stays after the # in the link'],
+            [FiUserX, 'Who you are. No accounts, no cookies'],
+          ]}
+          note="Your browser keeps one flag: that you saw the welcome tour."
+        />
+        <Group
+          icon={FiShield}
+          title="How it’s protected"
+          items={[
+            [FiLock, 'AES-256-GCM, a fresh key for every message'],
+            [FiHash, 'Unguessable 128-bit IDs'],
+            [FiTrash2, 'Atomic view counting. One view means one view'],
+            [FiMousePointer, 'Opening needs a click, so link previews can’t burn it'],
+            [FiSmartphone, 'QR codes work once and expire in under a minute'],
+            [FiCpu, 'Strict CSP, no framing, no caching of message pages'],
+          ]}
+        />
+        <Group
+          icon={FiActivity}
+          title="Abuse limits"
+          items={[
+            [FiUsers, 'Human check before anything is created or sent'],
+            [FiActivity, 'Per-client rate limits on every endpoint'],
+            [FiMaximize, '100 KB per message, checked in your browser and on the server'],
+            [FiInbox, 'Inboxes hold a fixed number of messages'],
+          ]}
+        />
+        <Group
+          id="inbox"
+          icon={FiInbox}
+          title="Secure inbox"
+          items={[
+            [FiKey, 'Public-key encryption: ECDH P-256 and AES-256-GCM'],
+            [FiLock, 'Your private key is stored only in locked form'],
+            [FiShield, 'Two factors unlock it: your private link, plus a password or passkey'],
+            [FiHash, 'Senders check your key’s fingerprint before sending'],
+            [FiClock, 'Auto-locks after 5 minutes'],
+          ]}
+          note="Lose the private link or the password or passkey, and the messages are gone for everyone."
+        />
+        <Group
+          icon={FiAlertTriangle}
+          tone="danger"
+          title="Limits"
+          items={[
+            [FiUsers, 'Anyone with the full link can read the message'],
+            [FiGithub, 'You trust the code served to you. It’s open source and self-hostable'],
+            [FiCpu, 'Malware on a device can see what you type'],
+            [FiType, 'A recipient can copy a message once it’s open'],
+          ]}
+        />
+        <Group
+          icon={FiBarChart2}
+          title="Analytics"
+          items={[
+            [FiBarChart2, 'Cookieless page counts. Never on message, inbox or QR pages'],
+          ]}
+        />
+      </div>
+
+      <p className="mt-6 flex items-center gap-3 py-6">
+        <FiGithub className="h-5 w-5 text-muted" aria-hidden="true" />
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-brand hover:underline"
+        >
+          Read the source (MIT)
+        </a>
       </p>
-
-      <Block title="What we store">
-        <ul className={LIST}>
-          <li>The encrypted message, which we cannot decrypt.</li>
-          <li>A random 128-bit ID, the view limit and the expiry.</li>
-          <li>Short-lived request counters for abuse limits, keyed by a hash of your IP that only this server can compute. The IP itself is never saved, and counters delete themselves within an hour.</li>
-        </ul>
-        <p>Everything is deleted at the view limit or expiry. Nothing lasts beyond 30 days.</p>
-      </Block>
-
-      <Block title="What we never see">
-        <ul className={LIST}>
-          <li>Your plaintext.</li>
-          <li>The decryption key. It stays in the URL fragment.</li>
-          <li>Who you are. No accounts, no cookies.</li>
-          <li>The only thing saved in your browser is a flag that you saw the welcome tour. It stays on your device.</li>
-        </ul>
-      </Block>
-
-      <Block title="How it is protected">
-        <ul className={LIST}>
-          <li>AES-256-GCM with a fresh random key per message (Web Crypto).</li>
-          <li>Unguessable 128-bit IDs, so nobody can find or burn a message without its link.</li>
-          <li>Atomic view counting. A one-view message can never be read twice, even by simultaneous requests.</li>
-          <li>Revealing needs a deliberate click and a POST, so link previews and scanners can’t destroy it.</li>
-          <li>Rotating single-use QR codes that expire in under a minute.</li>
-          <li>Server-side expiry, independent of anyone’s clock.</li>
-          <li>Strict Content Security Policy, no framing, no-referrer, HSTS and no caching of message pages.</li>
-        </ul>
-      </Block>
-
-      <Block title="Abuse limits">
-        <ul className={LIST}>
-          <li>A human check (Cloudflare Turnstile) before anything is created or sent.</li>
-          <li>Per-client rate limits on every endpoint, with a clear message telling you how long to wait.</li>
-          <li>Messages up to 100 KB. The size is checked in your browser, so nothing is silently cut off, and again on the server.</li>
-          <li>Inboxes accept a fixed number of messages, and one sender can’t fill one alone.</li>
-          <li>Oversized or malformed requests are rejected before they are parsed.</li>
-        </ul>
-      </Block>
-
-      <section id="inbox" className="mt-14 scroll-mt-24">
-        <h2 className="text-xl font-semibold tracking-tight">Secure inbox</h2>
-        <div className="mt-4 space-y-4 leading-relaxed text-muted">
-          <p>
-            Public-key encryption. Your browser makes an ECDH P-256 key pair.
-            Senders encrypt to your public key (ECDH, HKDF, AES-256-GCM, bound
-            to the inbox ID). Only your private key can decrypt.
-          </p>
-          <ul className={LIST}>
-            <li>Your private key is stored only in wrapped (encrypted) form.</li>
-            <li><strong className="font-medium text-fg">Two factors</strong> unwrap it: the secret in your private link, plus your password (PBKDF2-SHA-256, 600,000 rounds) or passkey (WebAuthn PRF). A leaked database can’t be brute-forced.</li>
-            <li>The send link carries your key’s fingerprint. The sender’s browser refuses to send if the server returns a different key.</li>
-            <li>Auto-locks after 5 minutes, holds a limited number of messages, expires within 30 days.</li>
-          </ul>
-          <p>
-            <strong className="font-medium text-fg">Limits.</strong> Lose the
-            private link or the password or passkey and the messages are gone
-            for everyone. Senders are anonymous. Share the send link exactly as
-            created so the fingerprint check works.
-          </p>
-        </div>
-      </section>
-
-      <Block title="Analytics">
-        <p>
-          Vercel Web Analytics counts page visits without cookies or IP
-          storage. It never loads on message, inbox or QR pages, and URLs are
-          stripped of queries and fragments first. Turnstile runs only when you
-          create or send. Our host may keep standard infrastructure logs.
-        </p>
-      </Block>
-
-      <Block title="Limits of this model">
-        <ul className={LIST}>
-          <li>Anyone with the full link can read the message. Send it over a channel only the recipient sees.</li>
-          <li>You trust the code served to your browser. That is why this is open source and can be self-hosted.</li>
-          <li>Malware or a malicious extension on a device can see what is typed or read.</li>
-          <li>A recipient can copy a message once it is open.</li>
-        </ul>
-      </Block>
-
-      <Block title="Open source">
-        <p>
-          MIT licensed at{' '}
-          <a href={REPO_URL} className="font-medium text-brand hover:underline" target="_blank" rel="noopener noreferrer">
-            github.com/shaishab316/none-know
-          </a>
-          . Found a vulnerability? Open a GitHub issue without exploit details.
-        </p>
-      </Block>
     </main>
   );
 }

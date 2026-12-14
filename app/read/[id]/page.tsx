@@ -204,7 +204,7 @@ export default function ReadMessagePage({
     {
       Icon: FiLock,
       label: 'Encryption',
-      value: 'AES-256, opened on this device',
+      value: 'AES-256',
     },
   ];
 

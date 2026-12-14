@@ -6,6 +6,7 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiLock, FiShield, FiSlash } from 'react-icons/fi';
 import { Panel, Status, ghostBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
+import FocusField from '@/components/FocusField';
 import ServerView from '@/components/ServerView';
 import { toFields } from '@/lib/request-log';
 import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
@@ -177,28 +178,18 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
 
       <form onSubmit={onSubmit} className="mt-8 space-y-8">
         <div>
-          <div className="mb-3 flex items-baseline justify-between">
-            <label htmlFor="msg" className="text-sm font-medium">
-              Your message
-            </label>
-            <span
-              className={`text-xs tabular-nums ${tooLong ? 'font-medium text-danger' : 'text-muted'}`}
-            >
-              {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
-            </span>
-          </div>
-          <textarea
+          <FocusField
             id="msg"
+            label="Your message"
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={6}
-            required
-            autoFocus
-            spellCheck={false}
-            autoComplete="off"
-            aria-invalid={tooLong}
+            onChange={setText}
             placeholder="Write the password, key or note"
-            className="w-full resize-y rounded-lg border border-line bg-bg px-4 py-3.5 text-[15px] transition-colors placeholder:text-muted/70 focus:border-brand focus:bg-surface"
+            invalid={tooLong}
+            meta={
+              <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
+                {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
+              </span>
+            }
           />
           {tooLong && (
             <p role="alert" className="mt-3 text-sm text-danger">

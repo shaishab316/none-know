@@ -14,7 +14,7 @@ export default function InboxPage() {
     <ModePage
       mode="receive"
       title="Receive a secret only you can open."
-      subtitle="Make an inbox, share its link, and unlock it with your password or passkey."
+      subtitle="Share a link. Unlock with a password or passkey."
     >
       <CreateInbox />
     </ModePage>

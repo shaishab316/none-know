@@ -5,6 +5,8 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import dynamic from 'next/dynamic';
 import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiLock, FiSmartphone } from 'react-icons/fi';
 import Limits from './Limits';
+import TrustRow from './TrustRow';
+import FocusField from './FocusField';
 import ServerView from './ServerView';
 import { toFields } from '@/lib/request-log';
 import { MAX_EXPIRY_MINUTES, MAX_VIEWS } from '@/shared/dto/message.dto';
@@ -178,29 +180,27 @@ export default function CreateForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-8">
       <div data-tour="secret">
-        <div className="mb-3 flex items-baseline justify-between">
-          <label htmlFor="secret" className="text-sm font-medium">
-            Your secret
-          </label>
-          <span
-            className={`text-xs tabular-nums ${tooLong ? 'font-medium text-danger' : bytes > MAX_MESSAGE_BYTES * 0.9 ? 'text-danger' : 'text-muted'}`}
-          >
-            {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
-          </span>
-        </div>
-        <textarea
+        <FocusField
           id="secret"
+          label="Your secret"
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={5}
-          aria-invalid={tooLong}
-          aria-describedby={tooLong ? 'secret-limit' : undefined}
-          required
-          autoFocus
-          spellCheck={false}
-          autoComplete="off"
+          onChange={setText}
           placeholder="Paste a password, key or note"
-          className="w-full resize-y rounded-lg border border-line bg-bg px-4 py-3.5 text-[15px] transition-colors placeholder:text-muted/70 focus:border-brand focus:bg-surface"
+          invalid={tooLong}
+          describedBy={tooLong ? 'secret-limit' : undefined}
+          meta={
+            <span
+              className={
+                tooLong
+                  ? 'font-medium text-danger'
+                  : bytes > MAX_MESSAGE_BYTES * 0.9
+                    ? 'text-danger'
+                    : 'text-muted'
+              }
+            >
+              {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
+            </span>
+          }
         />
       </div>
 
@@ -258,6 +258,8 @@ export default function CreateForm() {
             ? 'Checking browser'
             : 'Create secret link'}
       </button>
+
+      <TrustRow />
     </form>
   );
 }

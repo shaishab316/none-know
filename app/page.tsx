@@ -13,7 +13,7 @@ export default async function HomePage() {
       <ModePage
         mode="send"
         title="Send a secret that deletes itself."
-        subtitle="Encrypted in your browser. Read once, then gone."
+        subtitle="Encrypted here. Read once, then gone."
       >
         <CreateForm />
       </ModePage>

@@ -22,7 +22,10 @@ export default function SiteHeader() {
   const onModePage = path === '/' || path === '/inbox';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
+    <header
+      style={{ viewTransitionName: 'site-header' }}
+      className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur"
+    >
       <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
           <Logo />
