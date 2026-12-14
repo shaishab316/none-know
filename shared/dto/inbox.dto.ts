@@ -10,6 +10,7 @@ const b64u = (min: number, max: number) =>
 
 export const InboxIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const AuthTokenSchema = b64u(43, 43); // 32 bytes
+export const DeleteTokenSchema = b64u(43, 43); // 32 bytes
 export const SubmissionIdSchema = z.string().regex(/^[a-f0-9]{24}$/);
 
 /** Raw uncompressed P-256 point: 65 bytes → 87 base64url chars. */
@@ -42,6 +43,7 @@ export const CreateInboxSchema = z.object({
   iterations: z.number().int().min(100_000).max(5_000_000),
   credentialId: b64u(1, 1400).optional(),
   authToken: AuthTokenSchema,
+  deleteToken: DeleteTokenSchema,
   expiresInMinutes: z.number().int().min(60).max(MAX_EXPIRY_MINUTES),
   maxMessages: z.number().int().min(1).max(MAX_INBOX_MESSAGES),
   captchaToken: z.string().min(1).max(4096),

@@ -12,6 +12,8 @@ export interface IInbox extends Document<string> {
   authHash: string;
   /** SHA-256 (hex) of the recovery token, and the private key wrapped by the phrase. */
   recoveryHash?: string;
+  /** SHA-256 (hex) of the delete token, which can only be derived by unlocking the key. */
+  deleteHash?: string;
   recoveryWrapped?: string;
   maxMessages: number;
   submissions: {
@@ -34,6 +36,7 @@ const InboxSchema = new Schema<IInbox>(
     credentialId: { type: String },
     authHash: { type: String, required: true },
     recoveryHash: { type: String },
+    deleteHash: { type: String },
     recoveryWrapped: { type: String },
     maxMessages: { type: Number, required: true, min: 1 },
     submissions: {

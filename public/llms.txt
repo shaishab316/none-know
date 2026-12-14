@@ -13,7 +13,7 @@ share a password securely, send API keys securely, one-time secret link, self-de
 - Encryption: client-side AES-256-GCM; key generated in the browser and never transmitted.
 - Self-destruct: after a chosen number of views (default 1) or an expiry from 1 minute to 5 years, whichever comes first.
 - Accounts: none required.
-- Analytics: Vercel Web Analytics (cookieless, no IP storage), never run on message pages.
+- Analytics: Vercel Web Analytics (cookieless, no IP storage), configured to report nothing from message, inbox or QR pages.
 - Use cases: sharing passwords, API keys, recovery codes, private notes without leaving copies in chat or email history.
 
 ## Pages

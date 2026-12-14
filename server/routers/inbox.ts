@@ -5,6 +5,7 @@ import { router, publicProcedure, limited } from '@/server/trpc';
 import {
   AuthTokenSchema,
   CreateInboxSchema,
+  DeleteTokenSchema,
   InboxIdSchema,
   RecoverSchema,
   SetRecoverySchema,
@@ -50,6 +51,24 @@ async function requireOwner(id: string, authToken: string) {
   return inbox;
 }
 
+/**
+ * Deleting needs more than the manage link: the caller must prove they can unlock
+ * the private key (password/passkey or recovery phrase) by presenting the delete token.
+ */
+async function requireDeleter(id: string, deleteToken: string) {
+  await connectDB();
+  const inbox = await Inbox.findOne({ _id: id, ttl: { $gt: new Date() } });
+  if (!inbox) throw notFound();
+  if (!inbox.deleteHash) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'This inbox can’t be deleted by hand. It will expire on its own.',
+    });
+  }
+  if (!sameHash(deleteToken, inbox.deleteHash)) throw notFound();
+  return inbox;
+}
+
 export const inboxRouter = router({
   create: publicProcedure
     .use(limited('inbox.create', 10, 3600))
@@ -74,6 +93,7 @@ export const inboxRouter = router({
         iterations: input.iterations,
         credentialId: input.credentialId,
         authHash: sha256hex(input.authToken),
+        deleteHash: sha256hex(input.deleteToken),
         ...(input.recoveryAuthToken && input.recoveryWrapped
           ? {
               recoveryHash: sha256hex(input.recoveryAuthToken),
@@ -225,12 +245,12 @@ export const inboxRouter = router({
     .input(
       z.object({
         id: InboxIdSchema,
-        authToken: AuthTokenSchema,
+        deleteToken: DeleteTokenSchema,
         submissionId: SubmissionIdSchema,
       }),
     )
     .mutation(async ({ input }) => {
-      await requireOwner(input.id, input.authToken);
+      await requireDeleter(input.id, input.deleteToken);
       await Inbox.updateOne(
         { _id: input.id },
         { $pull: { submissions: { _id: input.submissionId } } },
@@ -240,9 +260,9 @@ export const inboxRouter = router({
 
   destroy: publicProcedure
     .use(limited('inbox.owner', 60, 600))
-    .input(z.object({ id: InboxIdSchema, authToken: AuthTokenSchema }))
+    .input(z.object({ id: InboxIdSchema, deleteToken: DeleteTokenSchema }))
     .mutation(async ({ input }) => {
-      await requireOwner(input.id, input.authToken);
+      await requireDeleter(input.id, input.deleteToken);
       await Inbox.deleteOne({ _id: input.id });
       return { ok: true as const };
     }),

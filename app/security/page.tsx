@@ -153,7 +153,7 @@ export default function SecurityPage() {
           icon={FiBarChart2}
           title="Analytics"
           items={[
-            [FiBarChart2, 'Cookieless page counts. Never on message, inbox or QR pages'],
+            [FiBarChart2, 'Cookieless page counts. The script loads site-wide but is told to report nothing from message, inbox or QR pages'],
           ]}
         />
       </div>

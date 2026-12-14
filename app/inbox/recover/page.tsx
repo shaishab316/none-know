@@ -16,7 +16,13 @@ import Spinner from '@/components/Spinner';
 import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
-import { decryptFromInbox, recoveryAuthToken, unwrapWithRecovery } from '@/lib/inbox-crypto';
+import {
+  decryptFromInbox,
+  deriveDeleteToken,
+  importPrivate,
+  recoveryAuthToken,
+  unwrapPkcs8WithRecovery,
+} from '@/lib/inbox-crypto';
 import { PHRASE_WORDS, phraseToEntropy, splitWords } from '@/lib/recovery-phrase';
 
 type Recovered = Awaited<ReturnType<ReturnType<typeof trpc.inbox.recover.useMutation>['mutateAsync']>>;
@@ -36,7 +42,7 @@ export default function RecoverPage() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [destroyed, setDestroyed] = useState(false);
   // Kept only while this page is open; never stored.
-  const session = useRef<{ key: CryptoKey; token: string } | null>(null);
+  const session = useRef<{ key: CryptoKey; token: string; deleteToken: string } | null>(null);
 
   const count = splitWords(text).length;
 
@@ -77,8 +83,9 @@ export default function RecoverPage() {
   async function open(entropy: Uint8Array<ArrayBuffer>) {
     const token = await recoveryAuthToken(entropy);
     const d = await recover.mutateAsync({ recoveryAuthToken: token });
-    const key = await unwrapWithRecovery(d.recoveryWrapped, entropy);
-    session.current = { key, token };
+    const pkcs8 = await unwrapPkcs8WithRecovery(d.recoveryWrapped, entropy);
+    const key = await importPrivate(pkcs8);
+    session.current = { key, token, deleteToken: await deriveDeleteToken(pkcs8) };
     setData(d);
     await decryptAll(d, key);
   }
@@ -130,7 +137,7 @@ export default function RecoverPage() {
     if (!s || !data) return;
     setNotice('');
     try {
-      await del.mutateAsync({ id: data.id, authToken: s.token, submissionId: mid });
+      await del.mutateAsync({ id: data.id, deleteToken: s.deleteToken, submissionId: mid });
       setMessages((m) => m.filter((x) => x.id !== mid));
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
@@ -142,7 +149,7 @@ export default function RecoverPage() {
     if (!s || !data) return;
     if (!window.confirm('Permanently delete this inbox and all its messages?')) return;
     try {
-      await destroy.mutateAsync({ id: data.id, authToken: s.token });
+      await destroy.mutateAsync({ id: data.id, deleteToken: s.deleteToken });
       lock();
       setDestroyed(true);
     } catch (err) {

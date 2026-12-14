@@ -40,7 +40,8 @@ import {
   fromB64,
   passwordFactor,
   unwrapPkcs8,
-  unwrapPrivateKey,
+  importPrivate,
+  deriveDeleteToken,
 } from '@/lib/inbox-crypto';
 import { getPasskeyFactor } from '@/lib/passkey';
 
@@ -83,6 +84,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [meta, setMeta] = useState<OpenedInbox | null>(null);
   const [missing, setMissing] = useState(false);
   const [privateKey, setPrivateKey] = useState<CryptoKey | null>(null);
+  const [deleteToken, setDeleteToken] = useState('');
   const [messages, setMessages] = useState<Msg[]>([]);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -127,6 +129,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
 
   const lock = useCallback(() => {
     setPrivateKey(null);
+    setDeleteToken('');
     setMessages([]);
     setPassword('');
     setRecPassword('');
@@ -167,7 +170,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         meta.method === 'password'
           ? await passwordFactor(password, fromB64(meta.salt), meta.iterations)
           : await getPasskeyFactor(meta.credentialId!, meta.salt);
-      const key = await unwrapPrivateKey(meta.wrappedPrivateKey, factor, ownerToken);
+      const pkcs8 = await unwrapPkcs8(meta.wrappedPrivateKey, factor, ownerToken);
+      const key = await importPrivate(pkcs8);
+      setDeleteToken(await deriveDeleteToken(pkcs8));
       setPrivateKey(key);
       setPassword('');
       await decryptAll(meta, key);
@@ -202,7 +207,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   async function remove(mid: string) {
     setNotice('');
     try {
-      await del.mutateAsync({ id, authToken, submissionId: mid });
+      await del.mutateAsync({ id, deleteToken, submissionId: mid });
       setMessages((m) => m.filter((x) => x.id !== mid));
       armLock();
     } catch (err) {
@@ -213,7 +218,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   async function destroyInbox() {
     if (!window.confirm('Permanently delete this inbox and all its messages?')) return;
     try {
-      await destroy.mutateAsync({ id, authToken });
+      await destroy.mutateAsync({ id, deleteToken });
       lock();
       setDestroyed(true);
     } catch (err) {

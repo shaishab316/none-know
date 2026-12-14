@@ -144,7 +144,7 @@ export async function unwrapPkcs8(
   return aesDecrypt(key, fromB64(wrapped), 'noneknow-inbox-wrap-v1');
 }
 
-const importPrivate = (pkcs8: Bytes) =>
+export const importPrivate = (pkcs8: Bytes) =>
   crypto.subtle.importKey('pkcs8', pkcs8, EC, false, ['deriveBits']);
 
 /** Throws if the password/passkey or the manage link is wrong. */
@@ -154,6 +154,15 @@ export async function unwrapPrivateKey(
   ownerToken: Bytes,
 ): Promise<CryptoKey> {
   return importPrivate(await unwrapPkcs8(wrapped, factor, ownerToken));
+}
+
+/**
+ * Proof of being able to unlock the inbox. Derived from the private key itself, so
+ * it needs the password/passkey (or the recovery phrase), not just the manage link.
+ * Deleting messages or the inbox requires it.
+ */
+export async function deriveDeleteToken(pkcs8: Bytes): Promise<string> {
+  return toB64(await hkdfBits(pkcs8, new Uint8Array(0), 'noneknow-inbox-delete-v1'));
 }
 
 /* ------------------------------ recovery phrase ----------------------------- */
@@ -178,9 +187,9 @@ export async function wrapForRecovery(pkcs8: Bytes, entropy: Bytes) {
   return toB64(await aesEncrypt(key, pkcs8, 'noneknow-recovery-wrap-v1'));
 }
 
-export async function unwrapWithRecovery(wrapped: string, entropy: Bytes): Promise<CryptoKey> {
+export async function unwrapPkcs8WithRecovery(wrapped: string, entropy: Bytes): Promise<Bytes> {
   const key = await recoveryKey(entropy, ['decrypt']);
-  return importPrivate(await aesDecrypt(key, fromB64(wrapped), 'noneknow-recovery-wrap-v1'));
+  return aesDecrypt(key, fromB64(wrapped), 'noneknow-recovery-wrap-v1');
 }
 
 /** Everything the server needs to store for a new phrase. */

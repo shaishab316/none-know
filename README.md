@@ -17,7 +17,7 @@ Share sensitive information safely. Messages are encrypted and automatically del
 - **Secure Inbox** (`/inbox`): receive secrets via public-key encryption (ECDH P-256 + HKDF + AES-256-GCM). Private key wrapped by private-link secret + password (PBKDF2) or passkey (WebAuthn PRF); sender verifies a pinned key fingerprint; optional 24-word (BIP39) recovery phrase wraps its own copy of the key, and the server keeps only a hash of a token derived from it
 - **Abuse protection**: Turnstile on every write, per-client rate limits (hashed IP, auto-expiring counters, no new env var), 100 KB message cap checked in bytes on client and server, request-size and batch caps, per-inbox message cap
 - Rotating single-use QR handoff for sharing links to phones
-- Cookieless Vercel Web Analytics, never loaded on `/read/*`, URLs stripped of query/hash
+- Cookieless Vercel Web Analytics, loaded site-wide but drops every event from `/read/*`, `/h/*`, `/send/*` and `/inbox/*`; URLs stripped of query/hash
 - Strict nonce-based CSP, no-referrer, HSTS, no-store on secret pages
 - SEO/AI-discovery: sitemap, robots, JSON-LD, `llms.txt`
 

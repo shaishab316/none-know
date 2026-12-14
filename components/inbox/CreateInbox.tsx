@@ -21,6 +21,7 @@ import {
   buildRecovery,
   createOwnerKeys,
   deriveAuthToken,
+  deriveDeleteToken,
   estimateBits,
   fingerprint,
   generatePassword,
@@ -104,6 +105,7 @@ export default function CreateInbox() {
       setBusy('Locking your private key…');
       const wrappedPrivateKey = await wrapPrivateKey(pkcs8, factor, ownerToken);
       const authToken = await deriveAuthToken(ownerToken);
+      const deleteToken = await deriveDeleteToken(pkcs8);
 
       // A second, independent way back in: 24 words that wrap their own copy of the key.
       const recovery = withPhrase ? await buildRecovery(pkcs8) : null;
@@ -117,6 +119,7 @@ export default function CreateInbox() {
         iterations: PBKDF2_ITERATIONS,
         credentialId,
         authToken,
+        deleteToken,
         expiresInMinutes: expires,
         maxMessages: limit,
         captchaToken: captcha,
