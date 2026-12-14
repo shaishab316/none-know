@@ -19,9 +19,16 @@ export async function entropyToPhrase(entropy: Uint8Array): Promise<string[]> {
   return entropyToMnemonic(entropy, wordlist).split(' ');
 }
 
-/** Split on anything that isn't a letter, so pasted lists, commas and numbering all work. */
+/** Lines starting with # are comments (the saved file has a few). */
+const stripComments = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .filter((l) => !l.trimStart().startsWith('#'))
+    .join('\n');
+
+/** Split on anything that isn't a letter, so pasted lists, commas, numbering and the saved file all work. */
 export function splitWords(text: string): string[] {
-  return text
+  return stripComments(text)
     .toLowerCase()
     .split(/[^a-z]+/)
     .filter(Boolean);
@@ -37,4 +44,18 @@ export async function phraseToEntropy(text: string): Promise<Uint8Array<ArrayBuf
   } catch {
     return null;
   }
+}
+
+export const PHRASE_FILE_NAME = 'noneknow-recovery-phrase.txt';
+
+/** The .txt the user keeps. `label` (the public key fingerprint) tells inboxes apart. */
+export function phraseFileText(words: string[], label?: string): string {
+  return [
+    '# NoneKnow recovery phrase',
+    ...(label ? [`# Inbox key fingerprint: ${label}`] : []),
+    '# Keep this file offline. Anyone with these words can open your inbox.',
+    '# Restore at /inbox/recover, in this order:',
+    ...words.map((w, i) => `${i + 1}. ${w}`),
+    '',
+  ].join('\n');
 }

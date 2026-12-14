@@ -3,10 +3,12 @@
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiCheck, FiLock, FiShield, FiSlash } from 'react-icons/fi';
-import { Panel, Status, ghostBtn } from '@/components/Panel';
+import { FiAlertTriangle, FiCheck, FiLock, FiSlash } from 'react-icons/fi';
+import KeyBadge from '@/components/inbox/KeyBadge';
+import { Panel, Status, ghostBtn, primaryBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
 import TermsCheck from '@/components/TermsCheck';
+import { CheckGroup } from '@/components/CheckRow';
 import FocusField from '@/components/FocusField';
 import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
@@ -101,9 +103,19 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
         <Status icon={FiCheck} title="Sent">
           Encrypted on your device. Only the inbox owner can open it.
         </Status>
-        <div className="mt-8 flex justify-center">
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              setSent(false);
+              setCaptcha('');
+            }}
+            className={primaryBtn}
+          >
+            Send another
+          </button>
           <Link href="/" className={ghostBtn}>
-            Share your own secret link
+            Share your own secret
           </Link>
         </div>
       </Panel>
@@ -140,34 +152,14 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
     <Panel>
       <h1 className="text-xl font-semibold tracking-tight">Send a secure message</h1>
       <p className="mt-2 text-sm text-muted">
-        Only the person who gave you this link can read it.
+        Encrypted on your device. Only the owner can read it.
       </p>
 
-      <p
-        className={`mt-6 flex items-start gap-3 rounded-lg p-3.5 text-sm ${
-          status === 'verified' ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger'
-        }`}
-      >
-        {status === 'verified' ? (
-          <FiShield className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        ) : (
-          <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        )}
-        <span>
-          {status === 'verified' ? (
-            <>
-              Key verified. Fingerprint <span className="font-mono">{fp.short}</span>
-            </>
-          ) : (
-            <>
-              Key not verified. Fingerprint <span className="font-mono">{fp.short}</span>.
-              Confirm it with the owner before sending anything sensitive.
-            </>
-          )}
-        </span>
-      </p>
+      <div className="mt-5">
+        <KeyBadge verified={status === 'verified'} fingerprint={fp.short} />
+      </div>
 
-      <form onSubmit={onSubmit} className="mt-6 space-y-6">
+      <form onSubmit={onSubmit} className="mt-5 space-y-5">
         <div>
           <FocusField
             id="msg"
@@ -207,7 +199,9 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
           </p>
         )}
 
-        <TermsCheck checked={agree} onChange={setAgree} />
+        <CheckGroup>
+          <TermsCheck checked={agree} onChange={setAgree} />
+        </CheckGroup>
 
         <button
           type="submit"

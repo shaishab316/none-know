@@ -11,15 +11,22 @@ import {
 import Link from 'next/link';
 import {
   FiAlertTriangle,
+  FiClock,
+  FiEye,
+  FiEyeOff,
+  FiFileText,
   FiKey,
   FiLifeBuoy,
   FiLock,
   FiRefreshCw,
+  FiSend,
   FiTrash2,
   FiUnlock,
 } from 'react-icons/fi';
+import ActionRow from '@/components/inbox/ActionRow';
+import { timeLeft, useNow } from '@/lib/time';
 import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
-import PhraseGrid from '@/components/inbox/PhraseGrid';
+import PhraseDownload from '@/components/inbox/PhraseDownload';
 import { entropyToPhrase } from '@/lib/recovery-phrase';
 import { Panel, Status, primaryBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
@@ -81,6 +88,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fp, setFp] = useState('');
+  const [sendLink, setSendLink] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const now = useNow();
   const setRecovery = trpc.inbox.setRecovery.useMutation();
   const [adding, setAdding] = useState(false);
   const [recPassword, setRecPassword] = useState('');
@@ -103,7 +113,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         setAuthToken(token);
         const data = await open.mutateAsync({ id, authToken: token });
         setMeta(data);
-        setFp((await fingerprint(data.publicKey)).short);
+        const f = await fingerprint(data.publicKey);
+        setFp(f.short);
+        setSendLink(`${window.location.origin}/send/${id}#${f.full}`);
       } catch (err) {
         const msg = friendlyError(err, '');
         if (msg) setNotice(msg);
@@ -320,19 +332,30 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         <form onSubmit={unlock} className="mt-8 space-y-6">
           {meta.method === 'password' ? (
             <div>
-              <label htmlFor="pw" className="mb-3 block text-sm font-medium">
+              <label htmlFor="pw" className="mb-2 block text-sm font-medium">
                 Password
               </label>
-              <input
-                id="pw"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                autoFocus
-                required
-                className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
-              />
+              <div className="relative">
+                <input
+                  id="pw"
+                  type={showPw ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoFocus
+                  required
+                  className="w-full rounded-lg border border-line bg-bg py-3.5 pl-4 pr-12 transition-colors focus:border-brand focus:bg-surface"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPw}
+                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted hover:text-fg"
+                >
+                  {showPw ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                </button>
+              </div>
             </div>
           ) : (
             <p className="flex gap-3 rounded-lg bg-brand-soft p-3.5 text-sm text-brand">
@@ -369,7 +392,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
             href="/inbox/recover"
             className="inline-flex min-h-11 items-center gap-2 text-muted hover:text-fg"
           >
-            <FiLifeBuoy aria-hidden="true" /> Lost your password? Use recovery phrase
+            <FiLifeBuoy aria-hidden="true" /> Lost your password? Use recovery file
           </Link>
         </p>
       </Panel>
@@ -379,31 +402,71 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   return (
     <Panel wide>
       <div onPointerMove={armLock} onKeyDown={armLock} className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Inbox</h1>
-            <p className="mt-1 text-sm text-muted tabular-nums">
-              {messages.length} of {meta.maxMessages} messages · until {fmt(meta.expiresAt)}
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+              <FiClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span title={fmt(meta.expiresAt)}>Expires in {timeLeft(meta.expiresAt, now)}</span>
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2">
             <button
               type="button"
               onClick={refresh}
               disabled={busy}
-              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
+              aria-label="Refresh"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
             >
-              <FiRefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" /> Refresh
+              <FiRefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" />
+              <span className="hidden sm:inline">Refresh</span>
             </button>
             <button
               type="button"
               onClick={lock}
-              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+              aria-label="Lock"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2"
             >
-              <FiLock aria-hidden="true" /> Lock
+              <FiLock aria-hidden="true" />
+              <span className="hidden sm:inline">Lock</span>
             </button>
           </div>
         </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between text-sm">
+            <span className="font-medium tabular-nums">
+              {messages.length} of {meta.maxMessages} messages
+            </span>
+            {messages.length >= meta.maxMessages && (
+              <span className="text-xs font-medium text-danger">Full</span>
+            )}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Inbox capacity"
+            aria-valuemin={0}
+            aria-valuemax={meta.maxMessages}
+            aria-valuenow={messages.length}
+            className="h-1.5 overflow-hidden rounded-full bg-surface-2"
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                messages.length >= meta.maxMessages ? 'bg-danger' : 'bg-brand'
+              }`}
+              style={{ width: `${Math.min(100, (messages.length / meta.maxMessages) * 100)}%` }}
+            />
+          </div>
+        </div>
+
+        {sendLink && (
+          <ActionRow
+            icon={FiSend}
+            title="Send link"
+            hint="Share to receive"
+            copyValue={sendLink}
+          />
+        )}
 
         {notice && (
           <p
@@ -420,18 +483,18 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         {words && (
           <div className="pop space-y-3 rounded-xl border border-line p-5">
             <h2 className="flex items-center gap-2 font-semibold">
-              <FiLifeBuoy className="text-brand" aria-hidden="true" /> Your recovery phrase
+              <FiFileText className="text-brand" aria-hidden="true" /> Your recovery file
             </h2>
-            <PhraseGrid words={words} />
+            <PhraseDownload words={words} label={fp} />
           </div>
         )}
 
         {!meta.hasRecovery && !words && (
-          <div className="rounded-xl border border-line p-5">
+          <div>
             {adding ? (
-              <form onSubmit={addRecovery} className="space-y-4">
+              <form onSubmit={addRecovery} className="space-y-4 rounded-xl border border-line p-4">
                 <h2 className="flex items-center gap-2 font-semibold">
-                  <FiLifeBuoy className="text-brand" aria-hidden="true" /> Add a recovery phrase
+                  <FiFileText className="text-brand" aria-hidden="true" /> Add a recovery file
                 </h2>
                 {meta.method === 'password' ? (
                   <div>
@@ -463,7 +526,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
                     disabled={busy || (meta.method === 'password' && !recPassword)}
                     className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
                   >
-                    {busy ? <Spinner /> : <FiLifeBuoy aria-hidden="true" />} Create phrase
+                    {busy ? <Spinner /> : <FiFileText aria-hidden="true" />} Create file
                   </button>
                   <button
                     type="button"
@@ -478,18 +541,20 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
                 </div>
               </form>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-muted">
-                  No recovery phrase yet. If you lose your link or password, this inbox is gone.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setAdding(true)}
-                  className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
-                >
-                  <FiLifeBuoy aria-hidden="true" /> Add recovery phrase
-                </button>
-              </div>
+              <ActionRow
+                icon={FiFileText}
+                title="Recovery file"
+                hint="Backup if you lose access"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setAdding(true)}
+                    className="min-h-11 shrink-0 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                  >
+                    Add
+                  </button>
+                }
+              />
             )}
           </div>
         )}

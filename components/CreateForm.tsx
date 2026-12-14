@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiLock, FiSmartphone } from 'react-icons/fi';
 import Limits from './Limits';
 import TermsCheck from './TermsCheck';
+import { CheckGroup } from './CheckRow';
 import FocusField from './FocusField';
 import { MAX_EXPIRY_MINUTES, MAX_VIEWS } from '@/shared/dto/message.dto';
 import Spinner from './Spinner';
@@ -161,7 +162,7 @@ export default function CreateForm() {
   const busy = create.isPending;
 
   return (
-    <form onSubmit={onSubmit} className="space-y-6">
+    <form onSubmit={onSubmit} className="space-y-5">
       <div data-tour="secret">
         <FocusField
           id="secret"
@@ -226,7 +227,9 @@ export default function CreateForm() {
         </p>
       )}
 
-      <TermsCheck checked={agree} onChange={setAgree} />
+      <CheckGroup>
+        <TermsCheck checked={agree} onChange={setAgree} />
+      </CheckGroup>
 
       <button
         type="submit"

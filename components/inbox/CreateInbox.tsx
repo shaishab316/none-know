@@ -1,18 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLifeBuoy, FiLock, FiRefreshCw } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiChevronRight, FiEye, FiEyeOff, FiFileText, FiKey, FiLifeBuoy, FiLock, FiRefreshCw, FiSend } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
 import Limits from '@/components/Limits';
 import TermsCheck from '@/components/TermsCheck';
+import { CheckGroup, CheckRow } from '@/components/CheckRow';
 import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
 import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
-import CopyField from '@/components/CopyField';
-import PhraseGrid from '@/components/inbox/PhraseGrid';
+import ActionRow from '@/components/inbox/ActionRow';
+import { DownloadButton } from '@/components/inbox/PhraseDownload';
+import { Fingerprint } from '@/components/inbox/KeyBadge';
 import { entropyToPhrase } from '@/lib/recovery-phrase';
 import {
   PBKDF2_ITERATIONS,
@@ -30,6 +32,8 @@ import {
 import { friendlyError } from '@/lib/errors';
 import { createPasskeyFactor, passkeysSupported } from '@/lib/passkey';
 import { MIN_PASSWORD_LENGTH } from '@/shared/dto/inbox.dto';
+
+const noopSubscribe = () => () => {};
 
 type Result = {
   sendLink: string;
@@ -52,7 +56,8 @@ export default function CreateInbox() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
-  const [supportsPasskey] = useState(passkeysSupported);
+  // false on the server and during hydration, then the real answer: no mismatch.
+  const supportsPasskey = useSyncExternalStore(noopSubscribe, passkeysSupported, () => false);
 
   const create = trpc.inbox.create.useMutation();
 
@@ -147,6 +152,7 @@ export default function CreateInbox() {
   }
 
   if (result) {
+    const label = method === 'password' ? 'password' : 'passkey';
     return (
       <div className="pop space-y-6" aria-live="polite">
         <div className="flex items-center gap-4">
@@ -165,49 +171,50 @@ export default function CreateInbox() {
           </div>
         </div>
 
-        <div className="space-y-3">
-          <h3 className="font-semibold">Send link</h3>
-          <p className="text-sm text-muted">Give this to the sender. Safe to share anywhere.</p>
-          <CopyField label="Send link" value={result.sendLink} />
-        </div>
+        <section className="space-y-2">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted">Share</h3>
+          <ActionRow
+            icon={FiSend}
+            title="Send link"
+            hint="Give it to the sender"
+            copyValue={result.sendLink}
+          />
+        </section>
 
-        <div className="space-y-3">
-          <h3 className="font-semibold">Private link</h3>
+        <section className="space-y-2">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted">Keep safe</h3>
+          <ActionRow
+            icon={FiKey}
+            title="Private link"
+            hint="Opens your inbox"
+            copyValue={result.manageLink}
+          />
+          {result.words && (
+            <ActionRow
+              icon={FiFileText}
+              title="Recovery file"
+              hint="Backup if you lose access"
+              action={<DownloadButton words={result.words} label={result.short} />}
+            />
+          )}
+        </section>
+
+        {!result.words && (
           <p className="text-sm text-muted">
-            Yours alone. Save it in a password manager.
-          </p>
-          <CopyField label="Private manage link" value={result.manageLink} />
-        </div>
-
-        {result.words ? (
-          <div className="space-y-3">
-            <h3 className="flex items-center gap-2 font-semibold">
-              <FiLifeBuoy className="text-brand" aria-hidden="true" /> Recovery phrase
-            </h3>
-            <p className="text-sm text-muted">
-              Lost your link or {method === 'password' ? 'password' : 'passkey'}? These 24
-              words open the inbox from{' '}
-              <Link href="/inbox/recover" className="font-medium text-brand hover:underline">
-                the recovery page
-              </Link>
-              .
-            </p>
-            <PhraseGrid words={result.words} />
-          </div>
-        ) : (
-          <p className="flex gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger">
-            <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              Reading needs the private link <strong>and</strong> your{' '}
-              {method === 'password' ? 'password' : 'passkey'}. Without a recovery
-              phrase, neither can be recovered.
-            </span>
+            No recovery file: if you lose the private link or your {label}, this
+            inbox can’t be recovered.
           </p>
         )}
 
-        <p className="text-xs text-muted">
-          Key fingerprint: <span className="font-mono">{result.short}</span>
-        </p>
+        <details className="group text-sm text-muted">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 hover:text-fg">
+            <FiChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+            Key fingerprint
+          </summary>
+          <div className="pb-2 pl-6">
+            <Fingerprint value={result.short} />
+          </div>
+        </details>
 
         <button
           type="button"
@@ -225,7 +232,7 @@ export default function CreateInbox() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-6">
+    <form onSubmit={onSubmit} className="space-y-5">
       {supportsPasskey && (
         <Segmented
           legend="Lock it with"
@@ -242,7 +249,7 @@ export default function CreateInbox() {
       {method === 'password' ? (
         <div className="space-y-5">
           <div>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between">
               <label htmlFor="pw" className="text-sm font-medium">
                 Password
               </label>
@@ -295,7 +302,7 @@ export default function CreateInbox() {
             )}
           </div>
           <div>
-            <label htmlFor="pw2" className="mb-3 block text-sm font-medium">
+            <label htmlFor="pw2" className="mb-2 block text-sm font-medium">
               Confirm password
             </label>
             <input
@@ -352,21 +359,12 @@ export default function CreateInbox() {
         </p>
       )}
 
-      <div>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
-          <input
-            type="checkbox"
-            checked={withPhrase}
-            onChange={(e) => setWithPhrase(e.target.checked)}
-            className="h-5 w-5 shrink-0 cursor-pointer accent-[var(--brand)]"
-          />
-          <span className="flex items-center gap-2">
-            <FiLifeBuoy aria-hidden="true" /> Add a 24-word recovery phrase
-          </span>
-        </label>
-
+      <CheckGroup>
+        <CheckRow checked={withPhrase} onChange={setWithPhrase}>
+          Add a recovery file
+        </CheckRow>
         <TermsCheck checked={agree} onChange={setAgree} />
-      </div>
+      </CheckGroup>
 
       <button
         type="submit"
@@ -383,7 +381,7 @@ export default function CreateInbox() {
           href="/inbox/recover"
           className="inline-flex min-h-11 items-center gap-2 text-muted hover:text-fg"
         >
-          <FiLifeBuoy aria-hidden="true" /> Lost your link? Recover with 24 words
+          <FiLifeBuoy aria-hidden="true" /> Lost your link? Recover your inbox
         </Link>
       </p>
     </form>

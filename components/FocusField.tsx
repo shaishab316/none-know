@@ -137,7 +137,7 @@ export default function FocusField({
         <div
           className={`flex flex-1 flex-col ${open ? 'mx-auto w-full max-w-3xl' : ''}`}
         >
-          <div className="mb-3 flex items-center justify-between gap-4">
+          <div className="mb-2 flex items-center justify-between gap-4">
             <label htmlFor={id} className="text-sm font-medium">
               {label}
             </label>

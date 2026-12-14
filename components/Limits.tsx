@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import Select from './Select';
 
 const UNITS = [
   { key: 'minutes', label: 'minutes', one: 'minute', per: 1 },
@@ -77,58 +78,61 @@ export default function Limits({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+      <div className="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-3">
         <label htmlFor={`${id}-n`}>{lead}</label>
-        <input
-          id={`${id}-n`}
-          inputMode="numeric"
-          autoComplete="off"
-          value={countDraft ?? String(count)}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => {
-            const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
-            if (raw === '') return setCountDraft('');
-            const n = clampCount(Number(raw));
-            setCountDraft(String(n));
-            onCount(n);
-          }}
-          onBlur={() => setCountDraft(null)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-              e.preventDefault();
-              setCountDraft(null);
-              onCount(clampCount(count + (e.key === 'ArrowUp' ? 1 : -1)));
-            }
-          }}
-          className={`${FIELD} w-16 text-center tabular-nums`}
-        />
-        <span aria-live="polite">{count === 1 ? noun[0] : noun[1]}</span>
+        <div className="flex items-center gap-3">
+          <input
+            id={`${id}-n`}
+            inputMode="numeric"
+            autoComplete="off"
+            value={countDraft ?? String(count)}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+              if (raw === '') return setCountDraft('');
+              const n = clampCount(Number(raw));
+              setCountDraft(String(n));
+              onCount(n);
+            }}
+            onBlur={() => setCountDraft(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                setCountDraft(null);
+                onCount(clampCount(count + (e.key === 'ArrowUp' ? 1 : -1)));
+              }
+            }}
+            className={`${FIELD} w-16 text-center tabular-nums`}
+          />
+          <span aria-live="polite">{count === 1 ? noun[0] : noun[1]}</span>
+        </div>
+
         <span className="text-muted">or after</span>
-        <input
-          aria-label="Time limit"
-          inputMode="numeric"
-          autoComplete="off"
-          value={amount}
+        {/* Number and unit share one border, so they read as a single value. */}
+        <div
           aria-invalid={!timeOk}
-          aria-describedby={timeOk ? undefined : `${id}-err`}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setTime(e.target.value.replace(/\D/g, '').slice(0, 4), unit)}
-          className={`${FIELD} w-20 text-center tabular-nums`}
-        />
-        <select
-          aria-label="Time unit"
-          value={unit.key}
-          onChange={(e) =>
-            setTime(amount, UNITS.find((u) => u.key === e.target.value) ?? UNITS[0])
-          }
-          className={`${FIELD} px-3`}
+          className="flex h-11 w-fit items-stretch overflow-hidden rounded-lg border border-line bg-bg transition-colors focus-within:border-brand aria-[invalid=true]:border-danger"
         >
-          {UNITS.map((u) => (
-            <option key={u.key} value={u.key}>
-              {u.label}
-            </option>
-          ))}
-        </select>
+          <input
+            aria-label="Time limit"
+            inputMode="numeric"
+            autoComplete="off"
+            value={amount}
+            aria-invalid={!timeOk}
+            aria-describedby={timeOk ? undefined : `${id}-err`}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setTime(e.target.value.replace(/\D/g, '').slice(0, 4), unit)}
+            className="w-16 bg-transparent text-center text-base font-medium tabular-nums outline-none focus:bg-surface"
+          />
+          <span className="w-px bg-line" aria-hidden="true" />
+          <Select
+            label="Time unit"
+            value={unit.key}
+            onChange={(k) => setTime(amount, UNITS.find((u) => u.key === k) ?? UNITS[0])}
+            options={UNITS.map((u) => ({ value: u.key, label: u.label }))}
+            className="min-w-28"
+          />
+        </div>
       </div>
       {!timeOk && (
         <p id={`${id}-err`} role="alert" className="mt-3 text-sm text-danger">

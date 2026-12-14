@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   FiAlertTriangle,
+  FiFileText,
   FiLifeBuoy,
   FiLock,
   FiRefreshCw,
@@ -26,6 +27,8 @@ export default function RecoverPage() {
   const destroy = trpc.inbox.destroy.useMutation();
 
   const [text, setText] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -52,11 +55,23 @@ export default function RecoverPage() {
     setMessages(out.reverse());
   }
 
+  /** Read the saved .txt on this device. It is never uploaded anywhere. */
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 10_000) return setError('That file is too large to be a recovery phrase.');
+    setError('');
+    setText(await file.text());
+    setFileName(file.name);
+  }
+
   function lock() {
     session.current = null;
     setData(null);
     setMessages([]);
     setText('');
+    setFileName('');
   }
 
   async function open(entropy: Uint8Array<ArrayBuffer>) {
@@ -86,6 +101,7 @@ export default function RecoverPage() {
       }
       await open(entropy);
       setText('');
+      setFileName('');
     } catch (err) {
       setError(friendlyError(err, 'No inbox matches these words. Check them and try again.'));
     } finally {
@@ -153,7 +169,8 @@ export default function RecoverPage() {
     return (
       <Panel>
         <Status icon={FiLifeBuoy} title="Recover your inbox">
-          Enter your 24-word recovery phrase. Everything is opened on this device.
+          Choose your saved recovery file, or type the 24 words. Everything is opened on
+          this device.
         </Status>
         <form onSubmit={onSubmit} className="mt-8 space-y-6">
           <div>
@@ -167,20 +184,57 @@ export default function RecoverPage() {
                 {count} / {PHRASE_WORDS}
               </span>
             </div>
-            <textarea
-              id="phrase"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={5}
-              autoFocus
-              required
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              placeholder="word1 word2 word3 …"
-              className="w-full resize-none rounded-lg border border-line bg-bg px-4 py-3.5 font-mono text-sm leading-relaxed transition-colors focus:border-brand focus:bg-surface"
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".txt,text/plain"
+              onChange={onFile}
+              className="sr-only"
+              aria-label="Recovery phrase file"
+              tabIndex={-1}
             />
+            {fileName ? (
+              <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-line bg-bg px-4 text-sm">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <FiFileText className="shrink-0 text-brand" aria-hidden="true" />
+                  <span className="truncate">{fileName}</span>
+                  <span className="shrink-0 text-muted">{count} words</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText('');
+                    setFileName('');
+                  }}
+                  className="min-h-11 shrink-0 font-medium text-muted hover:text-fg"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="mb-3 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-line text-sm font-medium hover:bg-surface-2"
+                >
+                  <FiFileText aria-hidden="true" /> Choose recovery file (.txt)
+                </button>
+                <textarea
+                  id="phrase"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  rows={4}
+                  autoFocus
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  placeholder="Or type the 24 words"
+                  className="w-full resize-none rounded-lg border border-line bg-bg px-4 py-3.5 font-mono text-sm leading-relaxed transition-colors focus:border-brand focus:bg-surface"
+                />
+              </>
+            )}
           </div>
           {error && (
             <p
