@@ -11,24 +11,28 @@ import {
 import Link from 'next/link';
 import {
   FiAlertTriangle,
-  FiCheck,
-  FiCopy,
   FiKey,
+  FiLifeBuoy,
   FiLock,
   FiRefreshCw,
   FiTrash2,
   FiUnlock,
 } from 'react-icons/fi';
+import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
+import PhraseGrid from '@/components/inbox/PhraseGrid';
+import { entropyToPhrase } from '@/lib/recovery-phrase';
 import { Panel, Status, primaryBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import {
+  buildRecovery,
   decryptFromInbox,
   deriveAuthToken,
   fingerprint,
   fromB64,
   passwordFactor,
+  unwrapPkcs8,
   unwrapPrivateKey,
 } from '@/lib/inbox-crypto';
 import { getPasskeyFactor } from '@/lib/passkey';
@@ -42,14 +46,13 @@ const subscribe = (cb: () => void) => {
 const getHash = () => window.location.hash.replace(/^#/, '');
 const getServerHash = () => null;
 
-type Msg = { id: string; text: string | null; at: string };
-
 type OpenedInbox = {
   method: 'password' | 'passkey';
   salt: string;
   iterations: number;
   credentialId: string | null;
   wrappedPrivateKey: string;
+  hasRecovery: boolean;
   publicKey: string;
   expiresAt: Date | string;
   maxMessages: number;
@@ -60,9 +63,6 @@ type OpenedInbox = {
     createdAt: Date | string;
   }[];
 };
-
-const fmt = (d: Date | string) =>
-  new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function OwnerInboxPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -81,7 +81,10 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fp, setFp] = useState('');
-  const [copied, setCopied] = useState('');
+  const setRecovery = trpc.inbox.setRecovery.useMutation();
+  const [adding, setAdding] = useState(false);
+  const [recPassword, setRecPassword] = useState('');
+  const [words, setWords] = useState<string[] | null>(null);
   const [destroyed, setDestroyed] = useState(false);
   const [notice, setNotice] = useState('');
   const loaded = useRef(false);
@@ -114,6 +117,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     setPrivateKey(null);
     setMessages([]);
     setPassword('');
+    setRecPassword('');
+    setWords(null);
+    setAdding(false);
     clearTimeout(lockTimer.current);
   }, []);
 
@@ -203,13 +209,43 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     }
   }
 
-  async function copy(mid: string, text: string) {
+  /** Adds a recovery phrase to an inbox that has none. Needs the password/passkey again. */
+  async function addRecovery(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!meta || !ownerToken || busy) return;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    let unlocked = false;
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(mid);
-      setTimeout(() => setCopied(''), 2000);
-    } catch {
-      /* clipboard blocked */
+      const factor =
+        meta.method === 'password'
+          ? await passwordFactor(recPassword, fromB64(meta.salt), meta.iterations)
+          : await getPasskeyFactor(meta.credentialId!, meta.salt);
+      const pkcs8 = await unwrapPkcs8(meta.wrappedPrivateKey, factor, ownerToken);
+      unlocked = true;
+      const rec = await buildRecovery(pkcs8);
+      await setRecovery.mutateAsync({
+        id,
+        authToken,
+        recoveryAuthToken: rec.recoveryAuthToken,
+        recoveryWrapped: rec.recoveryWrapped,
+      });
+      setWords(await entropyToPhrase(rec.entropy));
+      setMeta({ ...meta, hasRecovery: true });
+      setRecPassword('');
+      setAdding(false);
+      armLock();
+    } catch (err) {
+      setError(
+        unlocked
+          ? friendlyError(err, 'Couldn’t add a recovery phrase. Try again.')
+          : meta.method === 'password'
+            ? 'Wrong password.'
+            : 'Couldn’t confirm with that passkey.',
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -328,6 +364,14 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
             {busy ? 'Unlocking' : meta.method === 'password' ? 'Unlock' : 'Unlock with passkey'}
           </button>
         </form>
+        <p className="mt-6 text-center text-sm">
+          <Link
+            href="/inbox/recover"
+            className="inline-flex min-h-11 items-center gap-2 text-muted hover:text-fg"
+          >
+            <FiLifeBuoy aria-hidden="true" /> Lost your password? Use recovery phrase
+          </Link>
+        </p>
       </Panel>
     );
   }
@@ -371,52 +415,83 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           </p>
         )}
 
-        {messages.length === 0 ? (
-          <p className="rounded-lg bg-bg p-10 text-center text-muted">
-            Nothing yet. Share your send link, then refresh.
-          </p>
-        ) : (
-          <ul className="space-y-4">
-            {messages.map((m) => (
-              <li key={m.id} className="pop rounded-xl border border-line p-5">
-                <div className="mb-3 flex items-center justify-between gap-3 text-xs text-muted">
-                  <time>{fmt(m.at)}</time>
-                  <div className="flex gap-1">
-                    {m.text !== null && (
-                      <button
-                        type="button"
-                        onClick={() => copy(m.id, m.text!)}
-                        className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 hover:bg-surface-2"
-                      >
-                        {copied === m.id ? (
-                          <FiCheck aria-hidden="true" />
-                        ) : (
-                          <FiCopy aria-hidden="true" />
-                        )}
-                        {copied === m.id ? 'Copied' : 'Copy'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => remove(m.id)}
-                      className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-danger hover:bg-danger-soft"
-                    >
-                      <FiTrash2 aria-hidden="true" /> Delete
-                    </button>
+        <MessageList messages={messages} onDelete={remove} />
+
+        {words && (
+          <div className="pop space-y-3 rounded-xl border border-line p-5">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <FiLifeBuoy className="text-brand" aria-hidden="true" /> Your recovery phrase
+            </h2>
+            <PhraseGrid words={words} />
+          </div>
+        )}
+
+        {!meta.hasRecovery && !words && (
+          <div className="rounded-xl border border-line p-5">
+            {adding ? (
+              <form onSubmit={addRecovery} className="space-y-4">
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <FiLifeBuoy className="text-brand" aria-hidden="true" /> Add a recovery phrase
+                </h2>
+                {meta.method === 'password' ? (
+                  <div>
+                    <label htmlFor="rpw" className="mb-2 block text-sm text-muted">
+                      Confirm your password
+                    </label>
+                    <input
+                      id="rpw"
+                      type="password"
+                      value={recPassword}
+                      onChange={(e) => setRecPassword(e.target.value)}
+                      autoComplete="current-password"
+                      autoFocus
+                      required
+                      className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
+                    />
                   </div>
-                </div>
-                {m.text === null ? (
-                  <p className="text-sm text-danger">
-                    Couldn’t be decrypted. It is corrupted or not for this inbox.
-                  </p>
                 ) : (
-                  <p className="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">
-                    {m.text}
+                  <p className="text-sm text-muted">You’ll confirm with your passkey.</p>
+                )}
+                {error && (
+                  <p role="alert" className="text-sm text-danger">
+                    {error}
                   </p>
                 )}
-              </li>
-            ))}
-          </ul>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy || (meta.method === 'password' && !recPassword)}
+                    className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
+                  >
+                    {busy ? <Spinner /> : <FiLifeBuoy aria-hidden="true" />} Create phrase
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdding(false);
+                      setError('');
+                    }}
+                    className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted">
+                  No recovery phrase yet. If you lose your link or password, this inbox is gone.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setAdding(true)}
+                  className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                >
+                  <FiLifeBuoy aria-hidden="true" /> Add recovery phrase
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">

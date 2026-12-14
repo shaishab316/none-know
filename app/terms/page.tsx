@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 const TERMS: [IconType, string, string][] = [
   [FiGift, 'Free, as is', 'NoneKnow is free and open source (MIT). It comes without warranties, and it may change or go offline.'],
   [FiSlash, 'Use it lawfully', 'Don’t use it to share illegal content, to harass anyone, or to attack the service. We can block abuse.'],
-  [FiKey, 'You hold the keys', 'Anyone with a full link can read that message. Lost links, passwords and passkeys cannot be recovered by anyone, including us.'],
+  [FiKey, 'You hold the keys', 'Anyone with a full link can read that message. Lost links, passwords, passkeys and recovery phrases cannot be recovered by anyone, including us.'],
   [FiClock, 'Messages expire', 'Messages and inboxes are deleted at their limit, or after 5 years at most. We don’t keep backups of your content, and we can’t read it.'],
   [FiTrash2, 'We can remove data', 'We may delete data or limit access at any time to keep the service safe and running.'],
   [FiShield, 'Your responsibility', 'You are responsible for what you send and who you send it to. Check the recipient before sharing a secret.'],

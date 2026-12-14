@@ -10,6 +10,9 @@ export interface IInbox extends Document<string> {
   credentialId?: string;
   /** SHA-256 (hex) of the owner's auth token. The token itself is never stored. */
   authHash: string;
+  /** SHA-256 (hex) of the recovery token, and the private key wrapped by the phrase. */
+  recoveryHash?: string;
+  recoveryWrapped?: string;
   maxMessages: number;
   submissions: {
     _id: mongoose.Types.ObjectId;
@@ -30,6 +33,8 @@ const InboxSchema = new Schema<IInbox>(
     iterations: { type: Number, required: true },
     credentialId: { type: String },
     authHash: { type: String, required: true },
+    recoveryHash: { type: String },
+    recoveryWrapped: { type: String },
     maxMessages: { type: Number, required: true, min: 1 },
     submissions: {
       type: [
@@ -50,6 +55,7 @@ const InboxSchema = new Schema<IInbox>(
 );
 
 InboxSchema.index({ ttl: 1 }, { expireAfterSeconds: 0 });
+InboxSchema.index({ recoveryHash: 1 }, { sparse: true });
 
 const Inbox: Model<IInbox> =
   mongoose.models.Inbox || mongoose.model<IInbox>('Inbox', InboxSchema);

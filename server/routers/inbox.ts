@@ -6,6 +6,8 @@ import {
   AuthTokenSchema,
   CreateInboxSchema,
   InboxIdSchema,
+  RecoverSchema,
+  SetRecoverySchema,
   SubmissionIdSchema,
   SubmitSchema,
 } from '@/shared/dto/inbox.dto';
@@ -29,14 +31,22 @@ const byInbox = (i: unknown) =>
 const notFound = () =>
   new TRPCError({ code: 'NOT_FOUND', message: 'Inbox not available' });
 
+function sameHash(token: string, stored?: string | null) {
+  if (!stored) return false;
+  const a = Buffer.from(sha256hex(token));
+  const b = Buffer.from(stored);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The owner proves themselves with the manage-link token or the recovery-phrase token. */
 async function requireOwner(id: string, authToken: string) {
   await connectDB();
   const inbox = await Inbox.findOne({ _id: id, ttl: { $gt: new Date() } });
   if (!inbox) throw notFound();
-  const a = Buffer.from(sha256hex(authToken));
-  const b = Buffer.from(inbox.authHash);
   // Same error for "wrong token" and "no such inbox".
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw notFound();
+  if (!sameHash(authToken, inbox.authHash) && !sameHash(authToken, inbox.recoveryHash)) {
+    throw notFound();
+  }
   return inbox;
 }
 
@@ -64,6 +74,12 @@ export const inboxRouter = router({
         iterations: input.iterations,
         credentialId: input.credentialId,
         authHash: sha256hex(input.authToken),
+        ...(input.recoveryAuthToken && input.recoveryWrapped
+          ? {
+              recoveryHash: sha256hex(input.recoveryAuthToken),
+              recoveryWrapped: input.recoveryWrapped,
+            }
+          : {}),
         maxMessages: input.maxMessages,
         ttl,
       });
@@ -134,6 +150,64 @@ export const inboxRouter = router({
         iterations: inbox.iterations,
         credentialId: inbox.credentialId ?? null,
         wrappedPrivateKey: inbox.wrappedPrivateKey,
+        hasRecovery: !!inbox.recoveryHash,
+        publicKey: inbox.publicKey,
+        expiresAt: inbox.ttl,
+        maxMessages: inbox.maxMessages,
+        submissions: inbox.submissions.map((s) => ({
+          id: s._id.toString(),
+          ephemeralPublicKey: s.ephemeralPublicKey,
+          cipher: s.cipher,
+          createdAt: s.createdAt,
+        })),
+      };
+    }),
+
+  /**
+   * Owner only, once. Adds a recovery phrase to an inbox that has none. It can't
+   * be replaced this way: whoever holds only the manage link must not be able to
+   * swap in a phrase of their own.
+   */
+  setRecovery: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
+    .input(SetRecoverySchema)
+    .mutation(async ({ input }) => {
+      const inbox = await requireOwner(input.id, input.authToken);
+      if (inbox.recoveryHash) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This inbox already has a recovery phrase.',
+        });
+      }
+      await Inbox.updateOne(
+        { _id: input.id, recoveryHash: { $exists: false } },
+        {
+          $set: {
+            recoveryHash: sha256hex(input.recoveryAuthToken),
+            recoveryWrapped: input.recoveryWrapped,
+          },
+        },
+      );
+      return { ok: true as const };
+    }),
+
+  /**
+   * Public, but needs a 256-bit token that only the phrase can produce. Same
+   * shape as `open`, plus the inbox id and the phrase-wrapped key.
+   */
+  recover: publicProcedure
+    .use(limited('inbox.recover', 20, 600))
+    .input(RecoverSchema)
+    .mutation(async ({ input }) => {
+      await connectDB();
+      const inbox = await Inbox.findOne({
+        recoveryHash: sha256hex(input.recoveryAuthToken),
+        ttl: { $gt: new Date() },
+      });
+      if (!inbox || !inbox.recoveryWrapped) throw notFound();
+      return {
+        id: inbox._id,
+        recoveryWrapped: inbox.recoveryWrapped,
         publicKey: inbox.publicKey,
         expiresAt: inbox.ttl,
         maxMessages: inbox.maxMessages,

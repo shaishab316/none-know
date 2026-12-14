@@ -18,6 +18,20 @@ export const PublicKeySchema = b64u(87, 87);
 export const MAX_INBOX_MESSAGES = 25;
 export const MIN_PASSWORD_LENGTH = 12;
 
+/** Wrapped copy of the private key under a 24-word phrase, plus the token that proves the phrase. */
+const recoveryFields = {
+  recoveryAuthToken: AuthTokenSchema,
+  recoveryWrapped: b64u(100, 600),
+};
+
+export const SetRecoverySchema = z.object({
+  id: InboxIdSchema,
+  authToken: AuthTokenSchema,
+  ...recoveryFields,
+});
+
+export const RecoverSchema = z.object({ recoveryAuthToken: AuthTokenSchema });
+
 export const CreateInboxSchema = z.object({
   publicKey: PublicKeySchema,
   // pkcs8 private key wrapped with AES-GCM (iv || ciphertext || tag)
@@ -31,6 +45,10 @@ export const CreateInboxSchema = z.object({
   expiresInMinutes: z.number().int().min(60).max(MAX_EXPIRY_MINUTES),
   maxMessages: z.number().int().min(1).max(MAX_INBOX_MESSAGES),
   captchaToken: z.string().min(1).max(4096),
+  recoveryAuthToken: AuthTokenSchema.optional(),
+  recoveryWrapped: recoveryFields.recoveryWrapped.optional(),
+}).refine((v) => !!v.recoveryAuthToken === !!v.recoveryWrapped, {
+  message: 'Recovery needs both fields',
 });
 
 export const SubmitSchema = z.object({

@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLifeBuoy, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
 import Limits from '@/components/Limits';
 import TermsCheck from '@/components/TermsCheck';
@@ -11,8 +12,11 @@ import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import CopyField from '@/components/CopyField';
+import PhraseGrid from '@/components/inbox/PhraseGrid';
+import { entropyToPhrase } from '@/lib/recovery-phrase';
 import {
   PBKDF2_ITERATIONS,
+  buildRecovery,
   createOwnerKeys,
   deriveAuthToken,
   estimateBits,
@@ -27,7 +31,13 @@ import { friendlyError } from '@/lib/errors';
 import { createPasskeyFactor, passkeysSupported } from '@/lib/passkey';
 import { MIN_PASSWORD_LENGTH } from '@/shared/dto/inbox.dto';
 
-type Result = { sendLink: string; manageLink: string; short: string; expiresAt: string };
+type Result = {
+  sendLink: string;
+  manageLink: string;
+  short: string;
+  expiresAt: string;
+  words: string[] | null;
+};
 
 export default function CreateInbox() {
   const [method, setMethod] = useState<'password' | 'passkey'>('password');
@@ -38,6 +48,7 @@ export default function CreateInbox() {
   const [limit, setLimit] = useState(5);
   const [captcha, setCaptcha] = useState('');
   const [agree, setAgree] = useState(true);
+  const [withPhrase, setWithPhrase] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
@@ -89,6 +100,9 @@ export default function CreateInbox() {
       const wrappedPrivateKey = await wrapPrivateKey(pkcs8, factor, ownerToken);
       const authToken = await deriveAuthToken(ownerToken);
 
+      // A second, independent way back in: 24 words that wrap their own copy of the key.
+      const recovery = withPhrase ? await buildRecovery(pkcs8) : null;
+
       setBusy('Creating inbox…');
       const { id, expiresAt } = await create.mutateAsync({
         publicKey,
@@ -101,6 +115,12 @@ export default function CreateInbox() {
         expiresInMinutes: expires,
         maxMessages: limit,
         captchaToken: captcha,
+        ...(recovery
+          ? {
+              recoveryAuthToken: recovery.recoveryAuthToken,
+              recoveryWrapped: recovery.recoveryWrapped,
+            }
+          : {}),
       });
 
       const fp = await fingerprint(publicKey);
@@ -110,6 +130,7 @@ export default function CreateInbox() {
         manageLink: `${origin}/inbox/${id}#${toB64(ownerToken)}`,
         short: fp.short,
         expiresAt: String(expiresAt),
+        words: recovery ? await entropyToPhrase(recovery.entropy) : null,
       });
       setPassword('');
       setConfirm('');
@@ -158,14 +179,31 @@ export default function CreateInbox() {
           <CopyField label="Private manage link" value={result.manageLink} />
         </div>
 
-        <p className="flex gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger">
-          <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            Reading needs the private link <strong>and</strong> your{' '}
-            {method === 'password' ? 'password' : 'passkey'}. Neither can be
-            recovered.
-          </span>
-        </p>
+        {result.words ? (
+          <div className="space-y-3">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <FiLifeBuoy className="text-brand" aria-hidden="true" /> Recovery phrase
+            </h3>
+            <p className="text-sm text-muted">
+              Lost your link or {method === 'password' ? 'password' : 'passkey'}? These 24
+              words open the inbox from{' '}
+              <Link href="/inbox/recover" className="font-medium text-brand hover:underline">
+                the recovery page
+              </Link>
+              .
+            </p>
+            <PhraseGrid words={result.words} />
+          </div>
+        ) : (
+          <p className="flex gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger">
+            <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              Reading needs the private link <strong>and</strong> your{' '}
+              {method === 'password' ? 'password' : 'passkey'}. Without a recovery
+              phrase, neither can be recovered.
+            </span>
+          </p>
+        )}
 
         <p className="text-xs text-muted">
           Key fingerprint: <span className="font-mono">{result.short}</span>
@@ -314,6 +352,18 @@ export default function CreateInbox() {
         </p>
       )}
 
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
+        <input
+          type="checkbox"
+          checked={withPhrase}
+          onChange={(e) => setWithPhrase(e.target.checked)}
+          className="h-5 w-5 shrink-0 cursor-pointer accent-[var(--brand)]"
+        />
+        <span className="flex items-center gap-2">
+          <FiLifeBuoy aria-hidden="true" /> Add a 24-word recovery phrase
+        </span>
+      </label>
+
       <TermsCheck checked={agree} onChange={setAgree} />
 
       <button
@@ -325,6 +375,15 @@ export default function CreateInbox() {
         {busy ? <Spinner /> : <FiLock aria-hidden="true" />}
         {busy || 'Create inbox'}
       </button>
+
+      <p className="text-center text-sm">
+        <Link
+          href="/inbox/recover"
+          className="inline-flex min-h-11 items-center gap-2 text-muted hover:text-fg"
+        >
+          <FiLifeBuoy aria-hidden="true" /> Lost your link? Recover with 24 words
+        </Link>
+      </p>
     </form>
   );
 }

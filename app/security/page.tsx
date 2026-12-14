@@ -10,6 +10,7 @@ import {
   FiGithub,
   FiHash,
   FiInbox,
+  FiLifeBuoy,
   FiKey,
   FiLock,
   FiMousePointer,
@@ -132,9 +133,10 @@ export default function SecurityPage() {
             [FiLock, 'Your private key is stored only in locked form'],
             [FiShield, 'Two factors unlock it: your private link, plus a password or passkey'],
             [FiHash, 'Senders check your key’s fingerprint before sending'],
+            [FiLifeBuoy, 'Optional 24-word recovery phrase: its own locked copy, which we can’t read'],
             [FiClock, 'Auto-locks after 5 minutes'],
           ]}
-          note="Lose the private link or the password or passkey, and the messages are gone for everyone."
+          note="No recovery phrase? Lose the private link or the password or passkey, and the messages are gone for everyone. Anyone with the 24 words can open the inbox, so keep them offline."
         />
         <Group
           icon={FiAlertTriangle}

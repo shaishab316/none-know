@@ -134,15 +134,63 @@ export async function wrapPrivateKey(pkcs8: Bytes, factor: Bytes, ownerToken: By
   return toB64(await aesEncrypt(key, pkcs8, 'noneknow-inbox-wrap-v1'));
 }
 
+/** Raw key bytes. Only for re-wrapping (adding a recovery phrase); keep them short-lived. */
+export async function unwrapPkcs8(
+  wrapped: string,
+  factor: Bytes,
+  ownerToken: Bytes,
+): Promise<Bytes> {
+  const key = await wrapKeyFor(factor, ownerToken, ['decrypt']);
+  return aesDecrypt(key, fromB64(wrapped), 'noneknow-inbox-wrap-v1');
+}
+
+const importPrivate = (pkcs8: Bytes) =>
+  crypto.subtle.importKey('pkcs8', pkcs8, EC, false, ['deriveBits']);
+
 /** Throws if the password/passkey or the manage link is wrong. */
 export async function unwrapPrivateKey(
   wrapped: string,
   factor: Bytes,
   ownerToken: Bytes,
 ): Promise<CryptoKey> {
-  const key = await wrapKeyFor(factor, ownerToken, ['decrypt']);
-  const pkcs8 = await aesDecrypt(key, fromB64(wrapped), 'noneknow-inbox-wrap-v1');
-  return crypto.subtle.importKey('pkcs8', pkcs8, EC, false, ['deriveBits']);
+  return importPrivate(await unwrapPkcs8(wrapped, factor, ownerToken));
+}
+
+/* ------------------------------ recovery phrase ----------------------------- */
+/*
+ * A 24-word phrase = 256 random bits. From those bits we derive two unrelated
+ * values with HKDF: a key that wraps a second copy of the private key, and a
+ * token the server can check (it stores only a hash of it). The server never
+ * sees the words, and the token tells it nothing about the wrap key.
+ */
+
+export const newRecoveryEntropy = () => randomBytes(32);
+
+export async function recoveryAuthToken(entropy: Bytes): Promise<string> {
+  return toB64(await hkdfBits(entropy, new Uint8Array(0), 'noneknow-recovery-auth-v1'));
+}
+
+const recoveryKey = (entropy: Bytes, usages: KeyUsage[]) =>
+  hkdfAesKey(entropy, new Uint8Array(0), 'noneknow-recovery-wrap-v1', usages);
+
+export async function wrapForRecovery(pkcs8: Bytes, entropy: Bytes) {
+  const key = await recoveryKey(entropy, ['encrypt']);
+  return toB64(await aesEncrypt(key, pkcs8, 'noneknow-recovery-wrap-v1'));
+}
+
+export async function unwrapWithRecovery(wrapped: string, entropy: Bytes): Promise<CryptoKey> {
+  const key = await recoveryKey(entropy, ['decrypt']);
+  return importPrivate(await aesDecrypt(key, fromB64(wrapped), 'noneknow-recovery-wrap-v1'));
+}
+
+/** Everything the server needs to store for a new phrase. */
+export async function buildRecovery(pkcs8: Bytes) {
+  const entropy = newRecoveryEntropy();
+  return {
+    entropy,
+    recoveryAuthToken: await recoveryAuthToken(entropy),
+    recoveryWrapped: await wrapForRecovery(pkcs8, entropy),
+  };
 }
 
 /* ------------------------- sender → owner (ECIES) --------------------------- */
