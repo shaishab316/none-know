@@ -31,7 +31,7 @@ const TERMS: [IconType, string, string][] = [
 
 export default function TermsPage() {
   return (
-    <main className="mx-auto max-w-2xl px-5 pb-8 pt-14 sm:px-8 lg:pt-20">
+    <main className="mx-auto max-w-2xl px-5 pb-6 pt-4 sm:px-8 lg:pt-8">
       <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
         Terms of use
       </h1>
@@ -39,9 +39,9 @@ export default function TermsPage() {
         By creating a link, inbox or message, you accept these terms.
       </p>
 
-      <ul className="mt-10 divide-y divide-line border-y border-line">
+      <ul className="mt-8 divide-y divide-line border-y border-line">
         {TERMS.map(([Icon, title, text]) => (
-          <li key={title} className="flex gap-4 py-6">
+          <li key={title} className="flex gap-4 py-5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
               <Icon className="h-5 w-5" aria-hidden="true" />
             </span>

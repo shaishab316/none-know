@@ -3,10 +3,10 @@
 /* Cool neutrals with one blue accent that matches the logo. */
 :root {
   color-scheme: light dark;
-  --bg: #eaf0fb;
+  --bg: #f5f8fd;
   --surface: #ffffff;
-  --surface-2: #eceff6;
-  --line: #dde2ee;
+  --surface-2: #edf1f8;
+  --line: #e1e7f1;
   --fg: #0e1526;
   --muted: #546079;
   --brand: #1d4ed8;
@@ -16,10 +16,9 @@
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --ring: #1d4ed8;
-  --glow-a: #22d3ee;
-  --glow-b: #3b82f6;
-  --glow-c: #818cf8;
-  --glow-opacity: 0.38;
+  --glow-a: #7dd3fc;
+  --glow-b: #a5b4fc;
+  --glow-opacity: 0.32;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -37,10 +36,9 @@
     --danger: #ff8a80;
     --danger-soft: #34181a;
     --ring: #5eb6ff;
-    --glow-a: #0ea5b7;
-    --glow-b: #2563eb;
-    --glow-c: #6366f1;
-    --glow-opacity: 0.3;
+    --glow-a: #1d6f9c;
+    --glow-b: #3b4a9e;
+    --glow-opacity: 0.16;
   }
 }
 
@@ -61,10 +59,9 @@ body:has([data-mode='private']) {
   --danger: #ff8a80;
   --danger-soft: #34181a;
   --ring: #5eb6ff;
-  --glow-a: #0ea5b7;
-  --glow-b: #2563eb;
-  --glow-c: #6366f1;
-  --glow-opacity: 0.3;
+  --glow-a: #1d6f9c;
+  --glow-b: #3b4a9e;
+  --glow-opacity: 0.16;
 }
 body {
   transition: background-color 0.3s;
@@ -125,90 +122,21 @@ body {
 }
 .blob {
   position: absolute;
-  width: 54vmax;
-  height: 54vmax;
+  width: 60vmax;
+  height: 60vmax;
   border-radius: 9999px;
-  background: radial-gradient(circle at 50% 50%, var(--c) 0%, transparent 66%);
+  background: radial-gradient(circle, var(--c) 0%, transparent 65%);
   opacity: var(--glow-opacity);
-  filter: blur(36px);
+  filter: blur(60px);
   will-change: transform;
-  animation: drift-1 16s ease-in-out infinite alternate;
+  animation: drift 48s ease-in-out infinite alternate;
 }
-.blob-a { --c: var(--glow-a); top: -20vmax; left: -14vmax; }
-.blob-b { --c: var(--glow-b); right: -18vmax; top: 10vh; animation-name: drift-2; animation-duration: 19s; animation-delay: -6s; }
-.blob-c { --c: var(--glow-c); bottom: -26vmax; left: 18vw; animation-name: drift-3; animation-duration: 22s; animation-delay: -11s; }
-.blob-d { --c: var(--glow-a); bottom: -10vmax; right: 8vw; width: 38vmax; height: 38vmax; animation-name: drift-2; animation-duration: 14s; animation-delay: -3s; opacity: calc(var(--glow-opacity) * 0.75); }
+.blob-a { --c: var(--glow-a); top: -30vmax; left: -20vmax; }
+.blob-b { --c: var(--glow-b); right: -28vmax; bottom: -32vmax; animation-delay: -20s; animation-direction: alternate-reverse; }
 
-@keyframes drift-1 {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(16vmax, 8vmax, 0) scale(1.18); }
-  100% { transform: translate3d(4vmax, 20vmax, 0) scale(0.92); }
-}
-@keyframes drift-2 {
-  0% { transform: translate3d(0, 0, 0) scale(1.05); }
-  50% { transform: translate3d(-18vmax, 10vmax, 0) scale(0.9); }
-  100% { transform: translate3d(-6vmax, -14vmax, 0) scale(1.2); }
-}
-@keyframes drift-3 {
-  0% { transform: translate3d(0, 0, 0) scale(0.95); }
-  50% { transform: translate3d(20vmax, -12vmax, 0) scale(1.15); }
-  100% { transform: translate3d(-14vmax, -6vmax, 0) scale(1); }
-}
-
-/* A wide conic sweep that slowly turns, like a northern light. */
-.aurora {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 140vmax;
-  height: 140vmax;
-  margin: -70vmax 0 0 -70vmax;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    var(--glow-a) 60deg,
-    transparent 130deg,
-    var(--glow-c) 220deg,
-    transparent 290deg,
-    var(--glow-b) 340deg,
-    transparent 360deg
-  );
-  opacity: calc(var(--glow-opacity) * 0.35);
-  filter: blur(70px);
-  will-change: transform;
-  animation: spin 70s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* Faint grid, fading out toward the edges. */
-.grid-lines {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(var(--line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 56px 56px;
-  opacity: 0.5;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 35%, #000 0%, transparent 70%);
-  mask-image: radial-gradient(ellipse at 50% 35%, #000 0%, transparent 70%);
-}
-
-/* Soft light that trails the cursor (positioned from JS). */
-.cursor-light {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 520px;
-  height: 520px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, var(--glow-b) 0%, transparent 65%);
-  opacity: 0;
-  filter: blur(30px);
-  transition: opacity 0.6s ease;
-  mix-blend-mode: normal;
-  will-change: transform;
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(6vmax, 5vmax, 0) scale(1.08); }
 }
 
 @keyframes header-in {
@@ -258,6 +186,20 @@ body {
   animation: pop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* Opacity only. Used on containers that hold the focus-mode editor: a
+   transform or filter on an ancestor would turn `position: fixed` into
+   "fixed to that ancestor" and break the full-screen editor. */
+.fade {
+  /* `backwards`, not `both`: nothing may stay applied afterwards, or the element
+     keeps its own stacking context and traps the editor under the header. */
+  animation: fade 0.35s ease-out backwards;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Pressable controls give instant feedback (Doherty threshold). */
 button:not(:disabled),
 a[class*='bg-brand'] {
@@ -286,12 +228,8 @@ a[class*='bg-brand']:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blob,
-  .aurora {
+  .blob {
     animation: none;
-  }
-  .cursor-light {
-    display: none;
   }
   *,
   ::before,

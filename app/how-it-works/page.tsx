@@ -33,12 +33,12 @@ const RECEIVE: Step[] = [
 
 export default function HowItWorksPage() {
   return (
-    <main className="mx-auto max-w-4xl px-5 pb-8 pt-14 sm:px-8 lg:pt-20">
+    <main className="mx-auto max-w-4xl px-5 pb-6 pt-4 sm:px-8 lg:pt-8">
       <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
         How it works
       </h1>
 
-      <h2 className="mt-16 text-xl font-semibold tracking-tight">Send a secret</h2>
+      <h2 className="mt-12 text-xl font-semibold tracking-tight">Send a secret</h2>
       <div className="mt-8">
         <FlowDiagram
           actors={['Your browser', 'NoneKnow server', 'Their browser']}
@@ -48,7 +48,7 @@ export default function HowItWorksPage() {
         />
       </div>
 
-      <h2 className="mt-20 text-xl font-semibold tracking-tight">Receive a secret</h2>
+      <h2 className="mt-12 text-xl font-semibold tracking-tight">Receive a secret</h2>
       <div className="mt-8">
         <FlowDiagram
           actors={['You (owner)', 'NoneKnow server', 'Sender']}
@@ -58,14 +58,14 @@ export default function HowItWorksPage() {
         />
       </div>
 
-      <p className="mt-16 flex items-center gap-3 text-muted">
+      <p className="mt-10 flex items-center gap-3 text-muted">
         <FiEye className="h-5 w-5 shrink-0" aria-hidden="true" />
         <span>
           Verify it: watch your browser’s Network tab. Only ciphertext leaves.
         </span>
       </p>
 
-      <div className="mt-12">
+      <div className="mt-8">
         <Link
           href="/"
           className="inline-flex min-h-14 items-center rounded-xl bg-brand px-8 text-base font-semibold text-brand-fg hover:bg-brand-hover"

@@ -88,7 +88,7 @@ export default function CreateForm() {
       timeStyle: 'short',
     });
     return (
-      <div className="pop space-y-8" aria-live="polite">
+      <div className="pop space-y-6" aria-live="polite">
         <div className="flex items-center gap-4">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-fg">
             <FiCheck className="h-5 w-5" aria-hidden="true" />
@@ -161,7 +161,7 @@ export default function CreateForm() {
   const busy = create.isPending;
 
   return (
-    <form onSubmit={onSubmit} className="space-y-8">
+    <form onSubmit={onSubmit} className="space-y-6">
       <div data-tour="secret">
         <FocusField
           id="secret"

@@ -14,6 +14,9 @@ const FULL = { top: '0px', left: '0px', width: '100vw', height: '100dvh' };
  * and shrinks back on Done or Esc. It is the same element throughout, so the
  * caret and text never reset. The box animates from its exact on-page
  * position (FLIP), and a placeholder holds the layout so nothing jumps.
+ *
+ * It is `position: fixed`, so no ancestor may have a transform, filter or
+ * backdrop-filter (that would make "full screen" mean "full ancestor").
  */
 export default function FocusField({
   id,

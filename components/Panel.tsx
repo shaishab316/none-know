@@ -10,9 +10,9 @@ export function Panel({
 }) {
   return (
     <main
-      className={`mx-auto flex min-h-[70vh] items-center justify-center px-5 py-16 ${wide ? 'max-w-2xl' : 'max-w-lg'}`}
+      className={`mx-auto flex min-h-[70vh] items-center justify-center px-5 py-8 ${wide ? 'max-w-2xl' : 'max-w-lg'}`}
     >
-      <div className="pop w-full rounded-2xl border border-line bg-surface/80 p-7 shadow-sm backdrop-blur-xl sm:p-9">
+      <div className="fade w-full rounded-2xl border border-line bg-surface p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_30px_rgba(15,23,42,0.04)] sm:p-8">
         {children}
       </div>
     </main>

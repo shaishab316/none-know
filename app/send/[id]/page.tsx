@@ -167,7 +167,7 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
         </span>
       </p>
 
-      <form onSubmit={onSubmit} className="mt-8 space-y-8">
+      <form onSubmit={onSubmit} className="mt-6 space-y-6">
         <div>
           <FocusField
             id="msg"

@@ -39,12 +39,12 @@ const ICONS: Record<string, IconType> = {
 export default async function UseCasesPage() {
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <main className="mx-auto max-w-2xl px-5 pb-8 pt-14 sm:px-8 lg:pt-20">
+    <main className="mx-auto max-w-2xl px-5 pb-6 pt-4 sm:px-8 lg:pt-8">
       <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
         What people send
       </h1>
 
-      <div className="mt-12 divide-y divide-line border-y border-line">
+      <div className="mt-8 divide-y divide-line border-y border-line">
         {USE_CASES.map((u) => {
           const Icon = ICONS[u.slug] ?? FiLock;
           const receive = u.slug.startsWith('receive');

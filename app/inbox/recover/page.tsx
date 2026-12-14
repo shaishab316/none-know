@@ -206,7 +206,7 @@ export default function RecoverPage() {
 
   return (
     <Panel wide>
-      <div className="space-y-8">
+      <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Recovered inbox</h1>

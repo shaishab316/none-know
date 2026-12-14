@@ -7,9 +7,9 @@ export default function SiteFooter() {
   return (
     <footer
       style={{ viewTransitionName: 'site-footer' }}
-      className="mt-24 border-t border-line"
+      className="mt-14 border-t border-line"
     >
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-5 py-10 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-8">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-5 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <p>Free and open source. No accounts, no cookies.</p>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-3">
           <Link href="/how-it-works" className={LINK}>

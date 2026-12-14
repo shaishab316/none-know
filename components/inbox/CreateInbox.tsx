@@ -148,7 +148,7 @@ export default function CreateInbox() {
 
   if (result) {
     return (
-      <div className="pop space-y-8" aria-live="polite">
+      <div className="pop space-y-6" aria-live="polite">
         <div className="flex items-center gap-4">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-fg">
             <FiCheck className="h-5 w-5" aria-hidden="true" />
@@ -225,7 +225,7 @@ export default function CreateInbox() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-8">
+    <form onSubmit={onSubmit} className="space-y-6">
       {supportsPasskey && (
         <Segmented
           legend="Lock it with"
@@ -352,19 +352,21 @@ export default function CreateInbox() {
         </p>
       )}
 
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
-        <input
-          type="checkbox"
-          checked={withPhrase}
-          onChange={(e) => setWithPhrase(e.target.checked)}
-          className="h-5 w-5 shrink-0 cursor-pointer accent-[var(--brand)]"
-        />
-        <span className="flex items-center gap-2">
-          <FiLifeBuoy aria-hidden="true" /> Add a 24-word recovery phrase
-        </span>
-      </label>
+      <div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
+          <input
+            type="checkbox"
+            checked={withPhrase}
+            onChange={(e) => setWithPhrase(e.target.checked)}
+            className="h-5 w-5 shrink-0 cursor-pointer accent-[var(--brand)]"
+          />
+          <span className="flex items-center gap-2">
+            <FiLifeBuoy aria-hidden="true" /> Add a 24-word recovery phrase
+          </span>
+        </label>
 
-      <TermsCheck checked={agree} onChange={setAgree} />
+        <TermsCheck checked={agree} onChange={setAgree} />
+      </div>
 
       <button
         type="submit"

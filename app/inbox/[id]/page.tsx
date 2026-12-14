@@ -378,7 +378,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
 
   return (
     <Panel wide>
-      <div onPointerMove={armLock} onKeyDown={armLock} className="space-y-8">
+      <div onPointerMove={armLock} onKeyDown={armLock} className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Inbox</h1>

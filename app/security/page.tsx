@@ -50,7 +50,7 @@ function Group({
   tone?: 'brand' | 'danger';
 }) {
   return (
-    <section id={id} className="scroll-mt-24 py-10">
+    <section id={id} className="scroll-mt-24 py-6">
       <h2 className="flex items-center gap-3 text-lg font-semibold tracking-tight">
         <span
           className={`flex h-9 w-9 items-center justify-center rounded-lg ${
@@ -76,7 +76,7 @@ function Group({
 
 export default function SecurityPage() {
   return (
-    <main className="mx-auto max-w-2xl px-5 pb-8 pt-14 sm:px-8 lg:pt-20">
+    <main className="mx-auto max-w-2xl px-5 pb-6 pt-4 sm:px-8 lg:pt-8">
       <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
         Security and privacy
       </h1>

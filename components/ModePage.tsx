@@ -72,7 +72,7 @@ export default function ModePage({
 
   return (
     <div data-mode={receive ? 'private' : 'public'}>
-      <section className="mx-auto max-w-5xl px-5 pb-8 pt-10 sm:px-8 lg:pt-16">
+      <section className="mx-auto max-w-5xl px-5 pb-6 pt-2 sm:px-8 lg:pt-4">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center">
           <span aria-hidden="true" />
           <nav aria-label="Mode" data-tour="mode" className="flex justify-center">
@@ -101,7 +101,7 @@ export default function ModePage({
         </div>
 
         <div
-          className={`mt-14 grid gap-14 lg:mt-20 lg:items-center lg:gap-20 ${
+          className={`mt-8 grid gap-8 lg:mt-10 lg:items-center lg:gap-14 ${
             receive ? 'lg:grid-cols-[26rem_1fr]' : 'lg:grid-cols-[1fr_26rem]'
           }`}
         >
@@ -109,13 +109,13 @@ export default function ModePage({
             <h1 className="text-balance text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
               {copy.title}
             </h1>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-muted">
+            <p className="mt-4 max-w-md text-lg leading-relaxed text-muted">
               {copy.subtitle}
             </p>
           </div>
           <div
             key={`card-${mode}`}
-            className={`pop rounded-2xl border border-line bg-surface/80 p-6 shadow-sm backdrop-blur-xl sm:p-8 ${
+            className={`fade rounded-2xl border border-line bg-surface p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_30px_rgba(15,23,42,0.04)] ${
               receive ? 'lg:order-1' : ''
             }`}
           >

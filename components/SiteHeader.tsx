@@ -91,7 +91,7 @@ export default function SiteHeader() {
     >
       <div
         className={`header-in mx-auto flex max-w-5xl items-center justify-between rounded-2xl border border-line px-3 backdrop-blur-xl transition-all duration-300 ease-out sm:px-4 ${
-          scrolled ? 'h-14 bg-bg/75 shadow-lg shadow-black/10' : 'h-16 bg-bg/40 shadow-none'
+          scrolled ? 'h-14 bg-surface/85 shadow-[0_8px_30px_rgba(15,23,42,0.06)]' : 'h-16 bg-surface/60 shadow-none'
         } ${hidden ? '-translate-y-[130%]' : 'translate-y-0'}`}
       >
         <Link href="/" className="group flex items-center gap-2.5 font-semibold tracking-tight">

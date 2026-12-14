@@ -12,7 +12,7 @@ export default async function HomePage() {
       <ModePage
         initial="send"
         below={
-          <section className="mx-auto mt-32 max-w-3xl px-5 sm:px-8">
+          <section className="mx-auto mt-16 max-w-3xl px-5 sm:px-8">
             <h2 className="mb-6 text-2xl font-semibold tracking-tight">Questions</h2>
             <Faq />
           </section>
