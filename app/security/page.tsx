@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { REPO_URL } from '@/components/SiteHeader';
+import { REPO_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Security & privacy: what NoneKnow stores and what it can’t protect',
@@ -46,6 +46,7 @@ export default function SecurityPage() {
           <li>Your plaintext.</li>
           <li>The decryption key. It stays in the URL fragment.</li>
           <li>Who you are. No accounts, no cookies.</li>
+          <li>The only thing saved in your browser is a flag that you saw the welcome tour. It stays on your device.</li>
         </ul>
       </Block>
 

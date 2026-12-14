@@ -5,6 +5,8 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
 import Limits from '@/components/Limits';
+import ServerView from '@/components/ServerView';
+import { toFields } from '@/lib/request-log';
 import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
 import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
@@ -42,6 +44,26 @@ export default function CreateInbox() {
   const [supportsPasskey] = useState(passkeysSupported);
 
   const create = trpc.inbox.create.useMutation();
+
+  const preview = {
+    path: 'inbox.create',
+    fields: toFields({
+      publicKey: 'x'.repeat(87),
+      wrappedPrivateKey: 'x'.repeat(222),
+      method,
+      salt: 'x'.repeat(method === 'password' ? 22 : 43),
+      iterations: method === 'password' ? PBKDF2_ITERATIONS : 0,
+      authToken: 'x',
+      expiresInMinutes: expires ?? 0,
+      maxMessages: limit,
+      captchaToken: 'x',
+    }),
+  };
+  const stays = [
+    method === 'password' ? 'Your password' : 'Your passkey',
+    'The secret in your private link (after the #)',
+    'Your private key in readable form. Only a locked copy is uploaded.',
+  ];
 
   const bits = estimateBits(password);
   const strength =
@@ -197,6 +219,7 @@ export default function CreateInbox() {
         />
       )}
 
+      <div data-tour="secret">
       {method === 'password' ? (
         <div className="space-y-5">
           <div>
@@ -276,7 +299,9 @@ export default function CreateInbox() {
           </span>
         </p>
       )}
+      </div>
 
+      <div data-tour="limits">
       <Limits
         lead="Close after"
         noun={['message', 'messages']}
@@ -288,6 +313,7 @@ export default function CreateInbox() {
         maxMinutes={MAX_EXPIRY_MINUTES}
         onMinutes={setExpires}
       />
+      </div>
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}
@@ -307,8 +333,11 @@ export default function CreateInbox() {
         </p>
       )}
 
+      <ServerView preview={preview} stays={stays} />
+
       <button
         type="submit"
+        data-tour="create"
         disabled={!!busy || !captcha || expires === null}
         className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >

@@ -6,6 +6,8 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiLock, FiShield, FiSlash } from 'react-icons/fi';
 import { Panel, Status, ghostBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
+import ServerView from '@/components/ServerView';
+import { toFields } from '@/lib/request-log';
 import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
@@ -108,6 +110,15 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
   }
 
   const bytes = byteLength(text);
+  const preview = {
+    path: 'inbox.submit',
+    fields: toFields({
+      id,
+      ephemeralPublicKey: 'x'.repeat(87),
+      cipher: 'x'.repeat(Math.ceil(((bytes || 1) + 28) * 4 / 3)),
+      captchaToken: 'x',
+    }),
+  };
   const tooLong = bytes > MAX_MESSAGE_BYTES;
 
   async function onSubmit(e: React.FormEvent) {
@@ -213,6 +224,11 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
             {error}
           </p>
         )}
+
+        <ServerView
+          preview={preview}
+          stays={['Your message text', 'A name or account. There is none.']}
+        />
 
         <button
           type="submit"

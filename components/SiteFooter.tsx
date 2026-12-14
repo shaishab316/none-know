@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { REPO_URL } from './SiteHeader';
+import { REPO_URL } from '@/lib/site';
 
 const LINK = 'transition-colors hover:text-fg';
 

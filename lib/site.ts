@@ -32,3 +32,5 @@ export const FAQ = [
     a: 'Yes. Open your browser’s network tab while creating a message: you will see only ciphertext leave your device. Or read the source code on GitHub.',
   },
 ] as const;
+
+export const REPO_URL = 'https://github.com/shaishab316/none-know';

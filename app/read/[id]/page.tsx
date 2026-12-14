@@ -1,8 +1,9 @@
 'use client';
 
-import { use, useState, useSyncExternalStore } from 'react';
+import { use, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiUnlock } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiFileText, FiLock, FiUnlock } from 'react-icons/fi';
+import { formatBytes } from '@/lib/limits';
 import { Panel, Status, ghostBtn, primaryBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
@@ -46,6 +47,12 @@ export default function ReadMessagePage({
   const [busy, setBusy] = useState(false);
 
   const reveal = trpc.message.reveal.useMutation();
+  // Read-only: looking at the details never uses up a view.
+  const peek = trpc.message.peek.useQuery(
+    { id },
+    { enabled: !!hashKey, retry: false, refetchOnWindowFocus: false },
+  );
+  const now = useNow(30_000);
 
   async function onReveal() {
     if (!hashKey || busy) return;
@@ -157,21 +164,97 @@ export default function ReadMessagePage({
     );
   }
 
+  if (peek.isLoading) {
+    return (
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Checking the link
+        </p>
+      </Panel>
+    );
+  }
+
+  if (peek.error || !peek.data) {
+    const throttled = peek.error?.data?.code === 'TOO_MANY_REQUESTS';
+    return (
+      <Problem
+        title={throttled ? 'Slow down a moment' : 'This message is gone'}
+        text={
+          throttled
+            ? peek.error!.message
+            : 'It was already read, has expired, or never existed.'
+        }
+      />
+    );
+  }
+
+  const d = peek.data;
+  const rows = [
+    {
+      Icon: FiEye,
+      label: 'Views left',
+      value: `${d.viewsLeft}`,
+    },
+    {
+      Icon: FiClock,
+      label: 'Expires in',
+      value: formatRemaining(new Date(d.expiresAt).getTime() - now),
+    },
+    { Icon: FiFileText, label: 'Size', value: formatBytes(d.bytes) },
+    {
+      Icon: FiLock,
+      label: 'Encryption',
+      value: 'AES-256, opened on this device',
+    },
+  ];
+
   return (
     <Panel>
-      <Status icon={FiEye} title="Someone sent you a secret">
-        It is shown on this device only. Once opened, it may be destroyed for
-        good.
-      </Status>
+      <Status icon={FiLock} title="A secret is waiting for you" />
+      <dl className="mt-8 divide-y divide-line rounded-lg border border-line text-sm">
+        {rows.map(({ Icon, label, value }) => (
+          <div key={label} className="flex min-h-12 items-center gap-3 px-4">
+            <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            <dt className="text-muted">{label}</dt>
+            <dd className="ml-auto text-right font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
       <button
         type="button"
         onClick={onReveal}
         disabled={busy}
-        className="mt-8 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-60"
+        className="mt-6 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-60"
       >
         {busy ? <Spinner /> : <FiUnlock aria-hidden="true" />}
-        {busy ? 'Decrypting' : 'Reveal message'}
+        {busy ? 'Decrypting' : 'Open message'}
       </button>
+      <p className="mt-4 text-center text-sm text-muted">
+        {d.viewsLeft === 1
+          ? 'Opening it uses the last view. It is deleted afterwards.'
+          : 'Opening it uses one view.'}
+      </p>
     </Panel>
   );
+}
+
+/** Re-renders on an interval so the countdown stays current. */
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(i);
+  }, [ms]);
+  return now;
+}
+
+function formatRemaining(ms: number) {
+  const min = Math.max(0, Math.floor(ms / 60_000));
+  if (min < 1) return 'under a minute';
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return `${m} min`;
 }

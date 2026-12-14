@@ -42,6 +42,52 @@ export const messageRouter = router({
     }),
 
   /**
+   * Read-only details for the "open" screen. Changes nothing, so previews and
+   * prefetchers can call it safely, and never returns the ciphertext. The id
+   * is a 128-bit secret, so only link holders can ask.
+   */
+  peek: publicProcedure
+    .use(limited('msg.peek', 120, 600))
+    .input(z.object({ id: MessageIdSchema }))
+    .query(async ({ input }) => {
+      await connectDB();
+      const [m] = await Message.aggregate<{
+        maxView: number;
+        currentViewCount: number;
+        ttl: Date;
+        createdAt: Date;
+        len: number;
+      }>([
+        {
+          $match: {
+            _id: input.id,
+            ttl: { $gt: new Date() },
+            $expr: { $lt: ['$currentViewCount', '$maxView'] },
+          },
+        },
+        {
+          $project: {
+            maxView: 1,
+            currentViewCount: 1,
+            ttl: 1,
+            createdAt: 1,
+            len: { $strLenCP: '$cipher' },
+          },
+        },
+      ]);
+      if (!m) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Message not available' });
+      }
+      return {
+        viewsLeft: m.maxView - m.currentViewCount,
+        expiresAt: m.ttl,
+        createdAt: m.createdAt,
+        // base64url length -> bytes, minus the 12-byte IV and 16-byte tag
+        bytes: Math.max(0, Math.round((m.len * 3) / 4) - 28),
+      };
+    }),
+
+  /**
    * Fetches the cipher text and counts the view. This is a *mutation* (POST)
    * on purpose: it changes state, so link previews, prefetchers and caches
    * must never be able to trigger it.

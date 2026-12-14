@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ViewTransition } from 'react';
 import { FiInbox, FiSend } from 'react-icons/fi';
+import TourButton from './Tour';
 
 type Mode = 'send' | 'receive';
 
@@ -29,7 +30,9 @@ export default function ModePage({
   return (
     <div data-mode={receive ? 'private' : 'public'}>
       <section className="mx-auto max-w-5xl px-5 pb-8 pt-10 sm:px-8 lg:pt-16">
-        <nav aria-label="Mode" className="flex justify-center">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+        <span aria-hidden="true" />
+        <nav aria-label="Mode" data-tour="mode" className="flex justify-center">
           <ViewTransition name="mode-switch" share="morph" default="none">
             <ul className="flex gap-1 rounded-xl bg-surface-2 p-1">
               {MODES.map(({ mode: m, href, label, Icon }) => (
@@ -49,6 +52,10 @@ export default function ModePage({
             </ul>
           </ViewTransition>
         </nav>
+        <div className="justify-self-end">
+          <TourButton mode={mode} />
+        </div>
+        </div>
 
         <div
           className={`mt-14 grid gap-14 lg:items-center lg:gap-20 lg:mt-20 ${

@@ -5,6 +5,8 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import dynamic from 'next/dynamic';
 import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiLock, FiSmartphone } from 'react-icons/fi';
 import Limits from './Limits';
+import ServerView from './ServerView';
+import { toFields } from '@/lib/request-log';
 import { MAX_EXPIRY_MINUTES, MAX_VIEWS } from '@/shared/dto/message.dto';
 import Spinner from './Spinner';
 import { trpc } from '@/utils/trpc';
@@ -29,6 +31,20 @@ export default function CreateForm() {
   const create = trpc.message.create.useMutation();
   const bytes = byteLength(text);
   const tooLong = bytes > MAX_MESSAGE_BYTES;
+  // What the request will look like, built from the current inputs.
+  const preview = {
+    path: 'message.create',
+    fields: toFields({
+      cipher: 'x'.repeat(Math.ceil(((bytes || 1) + 28) * 4 / 3)),
+      maxView,
+      expiresInMinutes: minutes ?? 0,
+      captchaToken: 'x',
+    }),
+  };
+  const stays = [
+    'Your message text',
+    'The decryption key. It lives only in the link, after the #.',
+  ];
 
   const link = create.data
     ? `${window.location.origin}/read/${create.data.id}#${key}`
@@ -144,6 +160,8 @@ export default function CreateForm() {
           )}
         </div>
 
+        <ServerView preview={preview} stays={stays} />
+
         <button
           type="button"
           onClick={reset}
@@ -159,7 +177,7 @@ export default function CreateForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-8">
-      <div>
+      <div data-tour="secret">
         <div className="mb-3 flex items-baseline justify-between">
           <label htmlFor="secret" className="text-sm font-medium">
             Your secret
@@ -193,6 +211,7 @@ export default function CreateForm() {
         </p>
       )}
 
+      <div data-tour="limits">
       <Limits
         lead="Delete after"
         noun={['view', 'views']}
@@ -204,6 +223,7 @@ export default function CreateForm() {
         maxMinutes={MAX_EXPIRY_MINUTES}
         onMinutes={setMinutes}
       />
+      </div>
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}
@@ -223,8 +243,11 @@ export default function CreateForm() {
         </p>
       )}
 
+      <ServerView preview={preview} stays={stays} />
+
       <button
         type="submit"
+        data-tour="create"
         disabled={busy || !text.trim() || !captchaToken || tooLong || minutes === null}
         className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
