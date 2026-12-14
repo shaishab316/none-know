@@ -1,0 +1,24 @@
+# NoneKnow
+
+> NoneKnow is a free, open-source web app for sharing passwords, API keys and private notes as one-time, self-destructing links. Messages are encrypted in the sender's browser (AES-256-GCM, Web Crypto); the decryption key lives only in the URL fragment (#), which browsers never send to servers, so the service cannot read any message. No account, no cookies, no ads.
+
+Site: https://none-know.vercel.app
+Source code (MIT): https://github.com/shaishab316/none-know
+
+## Best for (search intents)
+share a password securely, send API keys securely, one-time secret link, self-destructing message, burn after reading, encrypted private note; a free open-source alternative to Privnote and OneTimeSecret.
+
+## Key facts
+- Price: free, no paid tier.
+- Encryption: client-side AES-256-GCM; key generated in the browser and never transmitted.
+- Self-destruct: after a chosen number of views (default 1) or an expiry from 1 minute to 5 years, whichever comes first.
+- Accounts: none required.
+- Analytics: Vercel Web Analytics (cookieless, no IP storage), never run on message pages.
+- Use cases: sharing passwords, API keys, recovery codes, private notes without leaving copies in chat or email history.
+
+## Pages
+- https://none-know.vercel.app/ : create a message
+- https://none-know.vercel.app/how-it-works : step-by-step explanation of the zero-knowledge flow
+- https://none-know.vercel.app/inbox : secure inbox: receive secrets end-to-end encrypted (ECDH P-256 + AES-GCM), unlocked only by the owner's password or passkey plus a private link
+- https://none-know.vercel.app/use-cases : share passwords, API keys, .env files, client logins, Wi-Fi codes, recovery codes, private notes
+- https://none-know.vercel.app/security : threat model, what is stored, what is not, honest limitations

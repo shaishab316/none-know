@@ -1,154 +1,77 @@
-'use client';
-
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import {
-  FiShield,
-  FiLock,
-  FiEyeOff,
-  FiKey,
-  FiShare2,
-  FiCheckCircle,
-} from 'react-icons/fi';
-import { TbFlameFilled } from 'react-icons/tb';
+import { FiEye } from 'react-icons/fi';
+import FlowDiagram, { type Step } from '@/components/FlowDiagram';
+
+export const metadata: Metadata = {
+  title: 'How NoneKnow works: zero-knowledge, self-destructing messages',
+  description:
+    'Learn how NoneKnow encrypts your message in the browser with AES-256-GCM, keeps the key in the URL fragment, and deletes the data after reading.',
+  alternates: { canonical: '/how-it-works' },
+};
+
+const SEND: Step[] = [
+  { from: 0, to: 0, title: 'Encrypt', detail: 'A random key locks your message.' },
+  { from: 0, to: 1, title: 'Upload', detail: 'Only ciphertext and limits are sent.' },
+  { from: 0, to: 2, title: 'Share the link', detail: 'The key rides after the #.', outside: true },
+  { from: 2, to: 1, title: 'Open', detail: 'Only the ID is sent, never the #key.' },
+  { from: 1, to: 2, title: 'Deliver', detail: 'Ciphertext returns. One view counted.' },
+  { from: 2, to: 2, title: 'Decrypt', detail: 'Their browser unlocks it.' },
+  { from: 1, to: 1, title: 'Delete', detail: 'Gone at the limit or expiry.' },
+];
+
+const RECEIVE: Step[] = [
+  { from: 0, to: 0, title: 'Make keys', detail: 'Private key locked by your password or passkey.' },
+  { from: 0, to: 1, title: 'Create inbox', detail: 'Public key and locked private key are sent.' },
+  { from: 0, to: 2, title: 'Share send link', detail: 'Safe to post anywhere.', outside: true },
+  { from: 2, to: 1, title: 'Get public key', detail: 'Checked against the link’s fingerprint.' },
+  { from: 2, to: 2, title: 'Encrypt to you', detail: 'Only your private key can open it.' },
+  { from: 2, to: 1, title: 'Send', detail: 'Only ciphertext is uploaded.' },
+  { from: 0, to: 1, title: 'Fetch', detail: 'You get the locked key and messages.' },
+  { from: 0, to: 0, title: 'Unlock and read', detail: 'On your device only.' },
+];
 
 export default function HowItWorksPage() {
   return (
-    <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 py-12">
-      <div className="w-full max-w-2xl space-y-8">
-        {/* How It Works (Step-by-step) */}
-        <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-6">
-          <h2 className="text-sm font-semibold text-gray-900 border-b border-gray-100 pb-3">
-            How It Works
-          </h2>
+    <main className="mx-auto max-w-4xl px-5 pb-6 pt-4 sm:px-8 lg:pt-8">
+      <h1 className="rise text-balance text-4xl font-semibold leading-tight tracking-tight">
+        How it works
+      </h1>
 
-          <div className="space-y-6">
-            {/* Step 1 */}
-            <div className="flex gap-4 items-start">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-700 font-semibold text-sm flex items-center justify-center shrink-0 mt-0.5">
-                1
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                  <FiKey className="w-4 h-4 text-blue-600" />
-                  Local Encryption in Your Browser
-                </h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  When you write a message, your browser generates a secret
-                  decryption key. Your message is encrypted right inside your
-                  browser <strong>before</strong> anything is sent over the
-                  internet.
-                </p>
-              </div>
-            </div>
+      <h2 className="mt-12 text-xl font-semibold tracking-tight">Send a secret</h2>
+      <div className="mt-8">
+        <FlowDiagram
+          actors={['Your browser', 'NoneKnow server', 'Their browser']}
+          steps={SEND}
+          knows="Ciphertext, an ID, the limits."
+          never="Your message or the key."
+        />
+      </div>
 
-            {/* Step 2 */}
-            <div className="flex gap-4 items-start">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-700 font-semibold text-sm flex items-center justify-center shrink-0 mt-0.5">
-                2
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                  <FiShare2 className="w-4 h-4 text-blue-600" />
-                  Key Lives Only in the Link Hash (`#`)
-                </h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  The link you receive contains the decryption key after the `#`
-                  symbol (e.g.{' '}
-                  <code className="bg-gray-100 px-1 py-0.5 rounded text-gray-700 font-mono">
-                    /read/123#key
-                  </code>
-                  ). Web browsers{' '}
-                  <strong>never send the hash fragment to servers</strong>, so
-                  our server stores only unreadable ciphertext.
-                </p>
-              </div>
-            </div>
+      <h2 className="mt-12 text-xl font-semibold tracking-tight">Receive a secret</h2>
+      <div className="mt-8">
+        <FlowDiagram
+          actors={['You (owner)', 'NoneKnow server', 'Sender']}
+          steps={RECEIVE}
+          knows="Your public key, a locked private key, ciphertext."
+          never="Your password, passkey or unlocked key."
+        />
+      </div>
 
-            {/* Step 3 */}
-            <div className="flex gap-4 items-start">
-              <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-700 font-semibold text-sm flex items-center justify-center shrink-0 mt-0.5">
-                3
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                  <TbFlameFilled className="w-4 h-4 text-blue-600" />
-                  Self-Destructs Upon Reading
-                </h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  When the recipient opens the link, their browser fetches the
-                  encrypted payload and decrypts it locally. Once the view limit
-                  or expiration time is reached, the encrypted message is
-                  deleted forever.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+      <p className="mt-10 flex items-center gap-3 text-muted">
+        <FiEye className="h-5 w-5 shrink-0" aria-hidden="true" />
+        <span>
+          Verify it: watch your browser’s Network tab. Only ciphertext leaves.
+        </span>
+      </p>
 
-        {/* Why Should You Use It? (Human Benefits) */}
-        <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-6">
-          <h2 className="text-sm font-semibold text-gray-900 border-b border-gray-100 pb-3">
-            Why Use It?
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Benefit 1 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-green-100 text-green-600 flex items-center justify-center">
-                <FiLock className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                Zero-Knowledge Privacy
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Even if our database were leaked, no one could read your
-                messages because we don&apos;t hold the decryption keys.
-              </p>
-            </div>
-
-            {/* Benefit 2 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-                <FiEyeOff className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                No Chat Logs or Backups
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Sending sensitive information via Slack, Email, or WhatsApp
-                leaves it stored indefinitely in message backups.
-              </p>
-            </div>
-
-            {/* Benefit 3 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center">
-                <TbFlameFilled className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                Total Control & Burn Limits
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                Set exact constraints: burn after 1 view, set a timer (e.g. 1
-                hour), or auto-expire without worries.
-              </p>
-            </div>
-
-            {/* Benefit 4 */}
-            <div className="p-4 rounded-lg bg-gray-50 border border-gray-100 space-y-2">
-              <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
-                <FiCheckCircle className="w-4 h-4" />
-              </div>
-              <h3 className="text-xs font-semibold text-gray-900">
-                No Account Required
-              </h3>
-              <p className="text-xs text-gray-500 leading-relaxed">
-                No signups, no email tracking, no personal information needed.
-                Completely anonymous by design.
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="mt-8">
+        <Link
+          href="/"
+          className="inline-flex min-h-14 items-center rounded-xl bg-brand px-8 text-base font-semibold text-brand-fg hover:bg-brand-hover"
+        >
+          Create a secret link
+        </Link>
       </div>
     </main>
   );

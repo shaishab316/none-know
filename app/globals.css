@@ -1,1 +1,308 @@
 @import 'tailwindcss';
+
+/* Cool neutrals with one blue accent that matches the logo. */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f8fd;
+  --surface: #ffffff;
+  --surface-2: #edf1f8;
+  --line: #e1e7f1;
+  --fg: #0e1526;
+  --muted: #546079;
+  --brand: #1d4ed8;
+  --brand-hover: #1e40af;
+  --brand-soft: #e6edfd;
+  --brand-fg: #ffffff;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --ring: #1d4ed8;
+  --glow-a: #7dd3fc;
+  --glow-b: #a5b4fc;
+  --glow-opacity: 0.32;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1325;
+    --surface: #111b31;
+    --surface-2: #18243f;
+    --line: #263454;
+    --fg: #e8eefb;
+    --muted: #98a8c6;
+    --brand: #5eb6ff;
+    --brand-hover: #8dccff;
+    --brand-soft: #112a4a;
+    --brand-fg: #04162b;
+    --danger: #ff8a80;
+    --danger-soft: #34181a;
+    --ring: #5eb6ff;
+    --glow-a: #1d6f9c;
+    --glow-b: #3b4a9e;
+    --glow-opacity: 0.16;
+  }
+}
+
+/* Receive mode is always dark, like a private window. :has() lets the whole
+   page (header and footer included) switch without any client script. */
+body:has([data-mode='private']) {
+  color-scheme: dark;
+  --bg: #080e1c;
+  --surface: #101a30;
+  --surface-2: #17233e;
+  --line: #263454;
+  --fg: #e8eefb;
+  --muted: #98a8c6;
+  --brand: #5eb6ff;
+  --brand-hover: #8dccff;
+  --brand-soft: #112a4a;
+  --brand-fg: #04162b;
+  --danger: #ff8a80;
+  --danger-soft: #34181a;
+  --ring: #5eb6ff;
+  --glow-a: #1d6f9c;
+  --glow-b: #3b4a9e;
+  --glow-opacity: 0.16;
+}
+body {
+  transition: background-color 0.3s;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-fg: var(--brand-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, monospace;
+}
+
+/* Tighter corners and flatter shadows than the Tailwind defaults. */
+@theme {
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --shadow-sm: 0 1px 0 rgb(0 0 0 / 0.03), 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ---------- Motion ---------- */
+/* ---------- Backdrop ---------- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.blob {
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--c) 0%, transparent 65%);
+  opacity: var(--glow-opacity);
+  filter: blur(60px);
+  will-change: transform;
+  animation: drift 48s ease-in-out infinite alternate;
+}
+.blob-a { --c: var(--glow-a); top: -30vmax; left: -20vmax; }
+.blob-b { --c: var(--glow-b); right: -28vmax; bottom: -32vmax; animation-delay: -20s; animation-direction: alternate-reverse; }
+
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(6vmax, 5vmax, 0) scale(1.08); }
+}
+
+/* Dropdown list: a quick fade and slide from the trigger. */
+.select-pop {
+  animation: select-in 0.14s ease-out;
+  transform-origin: var(--radix-select-content-transform-origin);
+}
+@keyframes select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes header-in {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.98);
+  }
+}
+.header-in {
+  animation: header-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes qr-fill {
+  to {
+    width: 100%;
+  }
+}
+
+.rise {
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+.pop {
+  animation: pop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Opacity only. Used on containers that hold the focus-mode editor: a
+   transform or filter on an ancestor would turn `position: fixed` into
+   "fixed to that ancestor" and break the full-screen editor. */
+.fade {
+  /* `backwards`, not `both`: nothing may stay applied afterwards, or the element
+     keeps its own stacking context and traps the editor under the header. */
+  animation: fade 0.35s ease-out backwards;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Pressable controls give instant feedback (Doherty threshold). */
+button:not(:disabled),
+a[class*='bg-brand'] {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.1s;
+}
+button:not(:disabled):active,
+a[class*='bg-brand']:active {
+  transform: scale(0.985);
+}
+
+/* ---------- View transitions (route changes) ---------- */
+/* Header and footer stay put; only the page between them changes. */
+::view-transition-group(site-header),
+::view-transition-group(site-footer) {
+  animation-duration: 0s;
+}
+/* One short crossfade: old and new overlap instead of taking turns. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 110ms;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob {
+    animation: none;
+  }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---------- Guided tour (driver.js) uses the site's own tokens ---------- */
+body .driver-popover {
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  padding: 1.25rem;
+  font-family: var(--font-sans);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+}
+body .driver-popover-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+body .driver-popover-description {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  margin-top: 0.5rem;
+}
+body .driver-popover-progress-text {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+body .driver-popover-footer button {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: 0.875rem;
+  text-shadow: none;
+}
+body .driver-popover-footer .driver-popover-next-btn {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-fg);
+  font-weight: 600;
+}
+body .driver-popover-close-btn {
+  color: var(--muted);
+  width: 2.5rem;
+  height: 2.5rem;
+}
+body .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--surface); }
+body .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--surface); }
+body .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--surface); }
+body .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--surface); }

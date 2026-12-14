@@ -1,0 +1,577 @@
+'use client';
+
+import {
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import Link from 'next/link';
+import {
+  FiAlertTriangle,
+  FiClock,
+  FiEye,
+  FiEyeOff,
+  FiFileText,
+  FiKey,
+  FiLifeBuoy,
+  FiLock,
+  FiRefreshCw,
+  FiSend,
+  FiTrash2,
+  FiUnlock,
+} from 'react-icons/fi';
+import ActionRow from '@/components/inbox/ActionRow';
+import { timeLeft, useNow } from '@/lib/time';
+import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
+import PhraseDownload from '@/components/inbox/PhraseDownload';
+import { entropyToPhrase } from '@/lib/recovery-phrase';
+import { Panel, Status, primaryBtn } from '@/components/Panel';
+import Spinner from '@/components/Spinner';
+import { friendlyError } from '@/lib/errors';
+import { trpc } from '@/utils/trpc';
+import {
+  buildRecovery,
+  decryptFromInbox,
+  deriveAuthToken,
+  fingerprint,
+  fromB64,
+  passwordFactor,
+  unwrapPkcs8,
+  unwrapPrivateKey,
+} from '@/lib/inbox-crypto';
+import { getPasskeyFactor } from '@/lib/passkey';
+
+const AUTO_LOCK_MS = 5 * 60_000;
+
+const subscribe = (cb: () => void) => {
+  window.addEventListener('hashchange', cb);
+  return () => window.removeEventListener('hashchange', cb);
+};
+const getHash = () => window.location.hash.replace(/^#/, '');
+const getServerHash = () => null;
+
+type OpenedInbox = {
+  method: 'password' | 'passkey';
+  salt: string;
+  iterations: number;
+  credentialId: string | null;
+  wrappedPrivateKey: string;
+  hasRecovery: boolean;
+  publicKey: string;
+  expiresAt: Date | string;
+  maxMessages: number;
+  submissions: {
+    id: string;
+    ephemeralPublicKey: string;
+    cipher: string;
+    createdAt: Date | string;
+  }[];
+};
+
+export default function OwnerInboxPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const ownerTokenB64 = useSyncExternalStore(subscribe, getHash, getServerHash);
+
+  const open = trpc.inbox.open.useMutation();
+  const del = trpc.inbox.deleteSubmission.useMutation();
+  const destroy = trpc.inbox.destroy.useMutation();
+
+  const [authToken, setAuthToken] = useState('');
+  const [meta, setMeta] = useState<OpenedInbox | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [privateKey, setPrivateKey] = useState<CryptoKey | null>(null);
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [fp, setFp] = useState('');
+  const [sendLink, setSendLink] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const now = useNow();
+  const setRecovery = trpc.inbox.setRecovery.useMutation();
+  const [adding, setAdding] = useState(false);
+  const [recPassword, setRecPassword] = useState('');
+  const [words, setWords] = useState<string[] | null>(null);
+  const [destroyed, setDestroyed] = useState(false);
+  const [notice, setNotice] = useState('');
+  const loaded = useRef(false);
+  const lockTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const ownerToken =
+    ownerTokenB64 && ownerTokenB64.length === 43 ? fromB64(ownerTokenB64) : null;
+
+  // Fetch the (still locked) inbox once the owner secret is in the URL.
+  useEffect(() => {
+    if (!ownerToken || loaded.current) return;
+    loaded.current = true;
+    (async () => {
+      try {
+        const token = await deriveAuthToken(ownerToken);
+        setAuthToken(token);
+        const data = await open.mutateAsync({ id, authToken: token });
+        setMeta(data);
+        const f = await fingerprint(data.publicKey);
+        setFp(f.short);
+        setSendLink(`${window.location.origin}/send/${id}#${f.full}`);
+      } catch (err) {
+        const msg = friendlyError(err, '');
+        if (msg) setNotice(msg);
+        else setMissing(true);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownerTokenB64]);
+
+  const lock = useCallback(() => {
+    setPrivateKey(null);
+    setMessages([]);
+    setPassword('');
+    setRecPassword('');
+    setWords(null);
+    setAdding(false);
+    clearTimeout(lockTimer.current);
+  }, []);
+
+  const armLock = useCallback(() => {
+    clearTimeout(lockTimer.current);
+    lockTimer.current = setTimeout(lock, AUTO_LOCK_MS);
+  }, [lock]);
+
+  useEffect(() => () => clearTimeout(lockTimer.current), []);
+
+  async function decryptAll(data: OpenedInbox, key: CryptoKey) {
+    const out: Msg[] = await Promise.all(
+      data.submissions.map(async (s) => {
+        let text: string | null = null;
+        try {
+          text = await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, id);
+        } catch {
+          /* tampered or foreign ciphertext: shown as unreadable */
+        }
+        return { id: s.id, text, at: String(s.createdAt) };
+      }),
+    );
+    setMessages(out.reverse());
+  }
+
+  async function unlock(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!meta || !ownerToken || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const factor =
+        meta.method === 'password'
+          ? await passwordFactor(password, fromB64(meta.salt), meta.iterations)
+          : await getPasskeyFactor(meta.credentialId!, meta.salt);
+      const key = await unwrapPrivateKey(meta.wrappedPrivateKey, factor, ownerToken);
+      setPrivateKey(key);
+      setPassword('');
+      await decryptAll(meta, key);
+      armLock();
+    } catch {
+      setError(
+        meta.method === 'password'
+          ? 'Wrong password, or this isn’t the original private link.'
+          : 'Couldn’t unlock with that passkey. Try again on the device that holds it.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh() {
+    if (!privateKey) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const data = await open.mutateAsync({ id, authToken });
+      setMeta(data);
+      await decryptAll(data, privateKey);
+      armLock();
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t refresh. Check your connection.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(mid: string) {
+    setNotice('');
+    try {
+      await del.mutateAsync({ id, authToken, submissionId: mid });
+      setMessages((m) => m.filter((x) => x.id !== mid));
+      armLock();
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
+    }
+  }
+
+  async function destroyInbox() {
+    if (!window.confirm('Permanently delete this inbox and all its messages?')) return;
+    try {
+      await destroy.mutateAsync({ id, authToken });
+      lock();
+      setDestroyed(true);
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t delete the inbox. Try again.'));
+    }
+  }
+
+  /** Adds a recovery phrase to an inbox that has none. Needs the password/passkey again. */
+  async function addRecovery(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!meta || !ownerToken || busy) return;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    let unlocked = false;
+    try {
+      const factor =
+        meta.method === 'password'
+          ? await passwordFactor(recPassword, fromB64(meta.salt), meta.iterations)
+          : await getPasskeyFactor(meta.credentialId!, meta.salt);
+      const pkcs8 = await unwrapPkcs8(meta.wrappedPrivateKey, factor, ownerToken);
+      unlocked = true;
+      const rec = await buildRecovery(pkcs8);
+      await setRecovery.mutateAsync({
+        id,
+        authToken,
+        recoveryAuthToken: rec.recoveryAuthToken,
+        recoveryWrapped: rec.recoveryWrapped,
+      });
+      setWords(await entropyToPhrase(rec.entropy));
+      setMeta({ ...meta, hasRecovery: true });
+      setRecPassword('');
+      setAdding(false);
+      armLock();
+    } catch (err) {
+      setError(
+        unlocked
+          ? friendlyError(err, 'Couldn’t add a recovery phrase. Try again.')
+          : meta.method === 'password'
+            ? 'Wrong password.'
+            : 'Couldn’t confirm with that passkey.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (ownerTokenB64 === null) {
+    return (
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Loading
+        </p>
+      </Panel>
+    );
+  }
+
+  if (destroyed) {
+    return (
+      <Panel>
+        <Status icon={FiTrash2} title="Inbox deleted">
+          Everything was permanently removed.
+        </Status>
+        <div className="mt-8 flex justify-center">
+          <Link href="/inbox" className={primaryBtn}>
+            Create a new inbox
+          </Link>
+        </div>
+      </Panel>
+    );
+  }
+
+  if (!ownerToken || missing || (notice && !meta)) {
+    const throttled = !!notice && !missing && !!ownerToken;
+    return (
+      <Panel>
+        <Status
+          icon={FiAlertTriangle}
+          tone="danger"
+          title={
+            throttled
+              ? 'Slow down a moment'
+              : !ownerToken
+                ? 'This private link is incomplete'
+                : 'Inbox unavailable'
+          }
+        >
+          {throttled
+            ? notice
+            : !ownerToken
+              ? 'Use your full private link, including everything after the #.'
+              : 'It has expired, was deleted, or the link is wrong.'}
+        </Status>
+      </Panel>
+    );
+  }
+
+  if (!meta) {
+    return (
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Loading inbox
+        </p>
+      </Panel>
+    );
+  }
+
+  if (!privateKey) {
+    return (
+      <Panel>
+        <Status icon={FiLock} title="Unlock your inbox">
+          {meta.submissions.length} encrypted message
+          {meta.submissions.length === 1 ? '' : 's'} waiting. Opened on this
+          device only.
+        </Status>
+        <form onSubmit={unlock} className="mt-8 space-y-6">
+          {meta.method === 'password' ? (
+            <div>
+              <label htmlFor="pw" className="mb-2 block text-sm font-medium">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="pw"
+                  type={showPw ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoFocus
+                  required
+                  className="w-full rounded-lg border border-line bg-bg py-3.5 pl-4 pr-12 transition-colors focus:border-brand focus:bg-surface"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPw}
+                  className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted hover:text-fg"
+                >
+                  {showPw ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="flex gap-3 rounded-lg bg-brand-soft p-3.5 text-sm text-brand">
+              <FiKey className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              You’ll be asked to confirm with your passkey.
+            </p>
+          )}
+          {error && (
+            <p
+              role="alert"
+              className="pop flex items-start gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger"
+            >
+              <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={busy || (meta.method === 'password' && !password)}
+            className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
+          >
+            {busy ? (
+              <Spinner />
+            ) : meta.method === 'password' ? (
+              <FiUnlock aria-hidden="true" />
+            ) : (
+              <FiKey aria-hidden="true" />
+            )}
+            {busy ? 'Unlocking' : meta.method === 'password' ? 'Unlock' : 'Unlock with passkey'}
+          </button>
+        </form>
+        <p className="mt-6 text-center text-sm">
+          <Link
+            href="/inbox/recover"
+            className="inline-flex min-h-11 items-center gap-2 text-muted hover:text-fg"
+          >
+            <FiLifeBuoy aria-hidden="true" /> Lost your password? Use recovery file
+          </Link>
+        </p>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel wide>
+      <div onPointerMove={armLock} onKeyDown={armLock} className="space-y-6">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">Inbox</h1>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+              <FiClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span title={fmt(meta.expiresAt)}>Expires in {timeLeft(meta.expiresAt, now)}</span>
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={busy}
+              aria-label="Refresh"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
+            >
+              <FiRefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={lock}
+              aria-label="Lock"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2"
+            >
+              <FiLock aria-hidden="true" />
+              <span className="hidden sm:inline">Lock</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between text-sm">
+            <span className="font-medium tabular-nums">
+              {messages.length} of {meta.maxMessages} messages
+            </span>
+            {messages.length >= meta.maxMessages && (
+              <span className="text-xs font-medium text-danger">Full</span>
+            )}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Inbox capacity"
+            aria-valuemin={0}
+            aria-valuemax={meta.maxMessages}
+            aria-valuenow={messages.length}
+            className="h-1.5 overflow-hidden rounded-full bg-surface-2"
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                messages.length >= meta.maxMessages ? 'bg-danger' : 'bg-brand'
+              }`}
+              style={{ width: `${Math.min(100, (messages.length / meta.maxMessages) * 100)}%` }}
+            />
+          </div>
+        </div>
+
+        {sendLink && (
+          <ActionRow
+            icon={FiSend}
+            title="Send link"
+            hint="Share to receive"
+            copyValue={sendLink}
+          />
+        )}
+
+        {notice && (
+          <p
+            role="alert"
+            className="pop flex items-start gap-3 rounded-lg bg-danger-soft p-3.5 text-sm text-danger"
+          >
+            <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            {notice}
+          </p>
+        )}
+
+        <MessageList messages={messages} onDelete={remove} />
+
+        {words && (
+          <div className="pop space-y-3 rounded-xl border border-line p-5">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <FiFileText className="text-brand" aria-hidden="true" /> Your recovery file
+            </h2>
+            <PhraseDownload words={words} label={fp} />
+          </div>
+        )}
+
+        {!meta.hasRecovery && !words && (
+          <div>
+            {adding ? (
+              <form onSubmit={addRecovery} className="space-y-4 rounded-xl border border-line p-4">
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <FiFileText className="text-brand" aria-hidden="true" /> Add a recovery file
+                </h2>
+                {meta.method === 'password' ? (
+                  <div>
+                    <label htmlFor="rpw" className="mb-2 block text-sm text-muted">
+                      Confirm your password
+                    </label>
+                    <input
+                      id="rpw"
+                      type="password"
+                      value={recPassword}
+                      onChange={(e) => setRecPassword(e.target.value)}
+                      autoComplete="current-password"
+                      autoFocus
+                      required
+                      className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
+                    />
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted">You’ll confirm with your passkey.</p>
+                )}
+                {error && (
+                  <p role="alert" className="text-sm text-danger">
+                    {error}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy || (meta.method === 'password' && !recPassword)}
+                    className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
+                  >
+                    {busy ? <Spinner /> : <FiFileText aria-hidden="true" />} Create file
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdding(false);
+                      setError('');
+                    }}
+                    className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <ActionRow
+                icon={FiFileText}
+                title="Recovery file"
+                hint="Backup if you lose access"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setAdding(true)}
+                    className="min-h-11 shrink-0 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                  >
+                    Add
+                  </button>
+                }
+              />
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">
+          <span>
+            Fingerprint <span className="font-mono">{fp}</span> · locks after 5 min idle
+          </span>
+          <button
+            type="button"
+            onClick={destroyInbox}
+            className="flex min-h-9 items-center gap-1.5 font-medium text-danger hover:underline"
+          >
+            <FiTrash2 aria-hidden="true" /> Delete inbox
+          </button>
+        </div>
+      </div>
+    </Panel>
+  );
+}

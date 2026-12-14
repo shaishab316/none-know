@@ -1,24 +1,35 @@
 'use client';
 
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
-import { FiCopy, FiCheck } from 'react-icons/fi';
 import Link from 'next/link';
+import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiFileText, FiLock, FiUnlock } from 'react-icons/fi';
+import { formatBytes } from '@/lib/limits';
+import { Panel, Status, ghostBtn, primaryBtn } from '@/components/Panel';
+import Spinner from '@/components/Spinner';
 import { trpc } from '@/utils/trpc';
 import { decryptFromSharing } from '@/lib/crypto-client';
 
-// The key is read from the hash fragment, which browsers never send to the
-// server — so the server cannot decrypt the cipher text it stores.
+// The key lives in the #fragment, which browsers never send to any server.
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
   return () => window.removeEventListener('hashchange', onChange);
 }
+const getHashKey = () => window.location.hash.replace(/^#/, '');
+const getServerHashKey = () => null;
 
-function getHashKey(): string {
-  return window.location.hash.replace(/^#/, '');
-}
-
-function getServerHashKey(): null {
-  return null;
+function Problem({ title, text }: { title: string; text: string }) {
+  return (
+    <Panel>
+      <Status icon={FiAlertTriangle} tone="danger" title={title}>
+        {text}
+      </Status>
+      <div className="mt-8 flex justify-center">
+        <Link href="/" className={primaryBtn}>
+          Create your own link
+        </Link>
+      </div>
+    </Panel>
+  );
 }
 
 export default function ReadMessagePage({
@@ -27,181 +38,225 @@ export default function ReadMessagePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-
-  const key = useSyncExternalStore(
-    subscribeToHash,
-    getHashKey,
-    getServerHashKey,
-  );
+  const hashKey = useSyncExternalStore(subscribeToHash, getHashKey, getServerHashKey);
 
   const [message, setMessage] = useState<string | null>(null);
-  const [decryptFailed, setDecryptFailed] = useState(false);
+  const [meta, setMeta] = useState<{ viewsRemaining: number; ttl: string } | null>(null);
+  const [failure, setFailure] = useState<'gone' | 'key' | null>(null);
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const { data, isLoading, error } = trpc.message.getAndBurn.useQuery(
+  const reveal = trpc.message.reveal.useMutation();
+  // Read-only: looking at the details never uses up a view.
+  const peek = trpc.message.peek.useQuery(
     { id },
-    {
-      enabled: Boolean(key),
-      refetchOnWindowFocus: false,
-      retry: false,
-    },
+    { enabled: !!hashKey, retry: false, refetchOnWindowFocus: false },
   );
+  const now = useNow(30_000);
 
-  // Decrypt locally once the cipher text arrives.
-  useEffect(() => {
-    if (!data || !key) return;
+  async function onReveal() {
+    if (!hashKey || busy) return;
+    setBusy(true);
+    try {
+      const res = await reveal.mutateAsync({ id });
+      try {
+        const text = await decryptFromSharing(res.cipher, hashKey);
+        setMessage(text);
+        setMeta({ viewsRemaining: res.viewsRemaining, ttl: String(res.ttl) });
+        // Remove the key from the address bar so it doesn't linger on screen
+        // or get picked up by extensions after the message is revealed.
+        history.replaceState(null, '', window.location.pathname);
+      } catch {
+        setFailure('key');
+      }
+    } catch {
+      setFailure('gone');
+    } finally {
+      setBusy(false);
+    }
+  }
 
-    let cancelled = false;
-
-    decryptFromSharing(data.cipher, key)
-      .then((text) => {
-        if (!cancelled) setMessage(text);
-      })
-      .catch(() => {
-        if (!cancelled) setDecryptFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [data, key]);
-
-  const handleCopy = () => {
+  async function copy() {
     if (!message) return;
-    navigator.clipboard.writeText(message);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* clipboard blocked: the text is still selectable */
+    }
+  }
 
-  if (key === null || (Boolean(key) && isLoading)) {
+  if (hashKey === null) {
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <p className="text-gray-500 text-sm">Loading message…</p>
-      </main>
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Loading
+        </p>
+      </Panel>
     );
   }
 
-  if (!key) {
+  if (failure === 'gone') {
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-xl p-8 text-center">
-          <h1 className="text-lg font-semibold text-gray-900 mb-2">
-            Could not decrypt message
-          </h1>
-          <p className="text-sm text-gray-500 mb-6">
-            The link is missing its decryption key.
-          </p>
-          <Link
-            href="/"
-            className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md text-sm transition-colors"
-          >
-            Create a secret message
-          </Link>
-        </div>
-      </main>
+      <Problem
+        title="This message is gone"
+        text="It was already read, has expired, or never existed."
+      />
     );
   }
 
-  if (decryptFailed || error) {
+  if (failure === 'key') {
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-xl p-8 text-center">
-          <h1 className="text-lg font-semibold text-gray-900 mb-2">
-            {decryptFailed
-              ? 'Could not decrypt message'
-              : 'Message not available'}
-          </h1>
-          <p className="text-sm text-gray-500 mb-6">
-            {decryptFailed
-              ? 'The decryption key in this link is invalid.'
-              : 'It may have expired or already been viewed.'}
-          </p>
-          <Link
-            href="/"
-            className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md text-sm transition-colors"
-          >
-            Create a secret message
-          </Link>
-        </div>
-      </main>
+      <Problem
+        title="This link is incomplete"
+        text="The key is missing or damaged. Ask the sender for the full link, including everything after the #."
+      />
     );
   }
 
-  if (!message) {
+  if (message !== null && meta) {
+    const lastView = meta.viewsRemaining === 0;
     return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <p className="text-gray-500 text-sm">Decrypting…</p>
-      </main>
-    );
-  }
-
-  return (
-    <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-white border border-gray-200 rounded-xl shadow-sm">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-          <h1 className="text-base font-semibold text-gray-900">
-            Secret Message
-          </h1>
-
+      <Panel wide>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-xl font-semibold tracking-tight">Your secret</h1>
           <button
-            onClick={handleCopy}
-            className="p-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-800"
-            title={copied ? 'Copied!' : 'Copy message'}
+            type="button"
+            onClick={copy}
+            className="flex min-h-11 min-w-28 items-center justify-center gap-2 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
           >
-            {copied ? (
-              <FiCheck className="w-5 h-5 text-green-600" />
-            ) : (
-              <FiCopy className="w-5 h-5" />
-            )}
+            {copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
+            <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
 
-        {/* Message */}
-        <div className="px-6 py-6">
-          <div className="text-gray-800 text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {message}
-          </div>
+        <div className="mt-6 max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bg p-5 font-mono text-sm leading-relaxed">
+          {message}
         </div>
 
-        {/* Info */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 text-sm text-gray-600 flex justify-between">
+        <p
+          className={`mt-6 flex items-start gap-3 rounded-lg p-3.5 text-sm ${lastView ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'}`}
+        >
+          <FiClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Views left:{' '}
-            <strong className="text-gray-900">
-              {data?.viewsRemaining === null
-                ? 'Unlimited'
-                : data?.viewsRemaining}
-            </strong>
+            {lastView
+              ? 'Now destroyed. Copy it before you leave. It can’t be shown again.'
+              : `${meta.viewsRemaining} more view${meta.viewsRemaining === 1 ? '' : 's'} allowed. Deleted by ${new Date(meta.ttl).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} at the latest.`}
           </span>
-          <span>
-            Expires:{' '}
-            <strong className="text-gray-900">
-              {data?.ttl
-                ? new Date(data.ttl).toLocaleString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : 'Never'}
-            </strong>
-          </span>
-        </div>
+        </p>
 
-        {/* Simple Motivation Banner */}
-        <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-4">
-          <p className="text-xs text-gray-500">
-            Need to reply or send a private note?
-          </p>
-          <Link
-            href="/"
-            className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-3.5 py-2 rounded-md transition-colors whitespace-nowrap"
-          >
-            Create message
+        <div className="mt-8 flex justify-end">
+          <Link href="/" className={ghostBtn}>
+            Send a secret back
           </Link>
         </div>
-      </div>
-    </main>
+      </Panel>
+    );
+  }
+
+  if (!hashKey) {
+    return (
+      <Problem
+        title="This link is incomplete"
+        text="The key is missing. Ask the sender for the full link, including everything after the #."
+      />
+    );
+  }
+
+  if (peek.isLoading) {
+    return (
+      <Panel>
+        <p className="flex items-center justify-center gap-3 text-muted">
+          <Spinner /> Checking the link
+        </p>
+      </Panel>
+    );
+  }
+
+  if (peek.error || !peek.data) {
+    const throttled = peek.error?.data?.code === 'TOO_MANY_REQUESTS';
+    return (
+      <Problem
+        title={throttled ? 'Slow down a moment' : 'This message is gone'}
+        text={
+          throttled
+            ? peek.error!.message
+            : 'It was already read, has expired, or never existed.'
+        }
+      />
+    );
+  }
+
+  const d = peek.data;
+  const rows = [
+    {
+      Icon: FiEye,
+      label: 'Views left',
+      value: `${d.viewsLeft}`,
+    },
+    {
+      Icon: FiClock,
+      label: 'Expires in',
+      value: formatRemaining(new Date(d.expiresAt).getTime() - now),
+    },
+    { Icon: FiFileText, label: 'Size', value: formatBytes(d.bytes) },
+    {
+      Icon: FiLock,
+      label: 'Encryption',
+      value: 'AES-256',
+    },
+  ];
+
+  return (
+    <Panel>
+      <Status icon={FiLock} title="A secret is waiting for you" />
+      <dl className="mt-8 divide-y divide-line rounded-lg border border-line text-sm">
+        {rows.map(({ Icon, label, value }) => (
+          <div key={label} className="flex min-h-12 items-center gap-3 px-4">
+            <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            <dt className="text-muted">{label}</dt>
+            <dd className="ml-auto text-right font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <button
+        type="button"
+        onClick={onReveal}
+        disabled={busy}
+        className="mt-6 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand text-base font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-60"
+      >
+        {busy ? <Spinner /> : <FiUnlock aria-hidden="true" />}
+        {busy ? 'Decrypting' : 'Open message'}
+      </button>
+      <p className="mt-4 text-center text-sm text-muted">
+        {d.viewsLeft === 1
+          ? 'Opening it uses the last view. It is deleted afterwards.'
+          : 'Opening it uses one view.'}
+      </p>
+    </Panel>
   );
+}
+
+/** Re-renders on an interval so the countdown stays current. */
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(i);
+  }, [ms]);
+  return now;
+}
+
+function formatRemaining(ms: number) {
+  const min = Math.max(0, Math.floor(ms / 60_000));
+  if (min < 1) return 'under a minute';
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d >= 365) return `${Math.floor(d / 365)}y ${Math.floor((d % 365) / 30)}mo`;
+  if (d >= 30) return `${Math.floor(d / 30)}mo ${d % 30}d`;
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return `${m} min`;
 }
