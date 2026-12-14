@@ -4,9 +4,7 @@ import { useState } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import dynamic from 'next/dynamic';
 import { FiAlertTriangle, FiCheck, FiClock, FiCopy, FiEye, FiLock, FiSmartphone } from 'react-icons/fi';
-import NumberStepper from './NumberStepper';
-import Options from './Options';
-import DurationField, { describeMinutes } from './DurationField';
+import Limits from './Limits';
 import { MAX_EXPIRY_MINUTES, MAX_VIEWS } from '@/shared/dto/message.dto';
 import Spinner from './Spinner';
 import { trpc } from '@/utils/trpc';
@@ -195,30 +193,17 @@ export default function CreateForm() {
         </p>
       )}
 
-      <Options
-        invalid={minutes === null}
-        summary={
-          minutes === null
-            ? 'Check the time'
-            : `Deletes after ${maxView} ${maxView === 1 ? 'view' : 'views'} or ${describeMinutes(minutes)}`
-        }
-      >
-        <NumberStepper
-          label="Views"
-          value={maxView}
-          onChange={setMaxView}
-          min={1}
-          max={MAX_VIEWS}
-          suffix={(n) => (n === 1 ? 'view' : 'views')}
-        />
-        <DurationField
-          label="Time limit"
-          initialMinutes={60 * 24}
-          min={1}
-          max={MAX_EXPIRY_MINUTES}
-          onChange={setMinutes}
-        />
-      </Options>
+      <Limits
+        lead="Delete after"
+        noun={['view', 'views']}
+        count={maxView}
+        onCount={setMaxView}
+        countMax={MAX_VIEWS}
+        initialMinutes={60 * 24}
+        minMinutes={1}
+        maxMinutes={MAX_EXPIRY_MINUTES}
+        onMinutes={setMinutes}
+      />
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}

@@ -36,6 +36,28 @@
   }
 }
 
+/* Receive mode is always dark, like a private window. :has() lets the whole
+   page (header and footer included) switch without any client script. */
+body:has([data-mode='private']) {
+  color-scheme: dark;
+  --bg: #080e1c;
+  --surface: #101a30;
+  --surface-2: #17233e;
+  --line: #263454;
+  --fg: #e8eefb;
+  --muted: #98a8c6;
+  --brand: #5eb6ff;
+  --brand-hover: #8dccff;
+  --brand-soft: #112a4a;
+  --brand-fg: #04162b;
+  --danger: #ff8a80;
+  --danger-soft: #34181a;
+  --ring: #5eb6ff;
+}
+body {
+  transition: background-color 0.3s;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);

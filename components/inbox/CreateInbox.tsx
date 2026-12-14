@@ -4,9 +4,7 @@ import { useState } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { FiAlertTriangle, FiCheck, FiEye, FiEyeOff, FiKey, FiLock, FiRefreshCw } from 'react-icons/fi';
 import Segmented from '@/components/Segmented';
-import NumberStepper from '@/components/NumberStepper';
-import Options from '@/components/Options';
-import DurationField, { describeMinutes } from '@/components/DurationField';
+import Limits from '@/components/Limits';
 import { MAX_EXPIRY_MINUTES } from '@/shared/dto/message.dto';
 import { MAX_INBOX_MESSAGES } from '@/shared/dto/inbox.dto';
 import Spinner from '@/components/Spinner';
@@ -279,30 +277,17 @@ export default function CreateInbox() {
         </p>
       )}
 
-      <Options
-        invalid={expires === null}
-        summary={
-          expires === null
-            ? 'Check the time'
-            : `Closes after ${limit} ${limit === 1 ? 'message' : 'messages'} or ${describeMinutes(expires)}`
-        }
-      >
-        <DurationField
-          label="Stays open for"
-          initialMinutes={60 * 24 * 7}
-          min={60}
-          max={MAX_EXPIRY_MINUTES}
-          onChange={setExpires}
-        />
-        <NumberStepper
-          label="Messages"
-          value={limit}
-          onChange={setLimit}
-          min={1}
-          max={MAX_INBOX_MESSAGES}
-          suffix={(n) => (n === 1 ? 'message' : 'messages')}
-        />
-      </Options>
+      <Limits
+        lead="Close after"
+        noun={['message', 'messages']}
+        count={limit}
+        onCount={setLimit}
+        countMax={MAX_INBOX_MESSAGES}
+        initialMinutes={60 * 24 * 7}
+        minMinutes={60}
+        maxMinutes={MAX_EXPIRY_MINUTES}
+        onMinutes={setExpires}
+      />
 
       <Turnstile
         siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY as string}

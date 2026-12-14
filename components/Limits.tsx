@@ -1,0 +1,138 @@
+'use client';
+
+import { useId, useState } from 'react';
+
+const UNITS = [
+  { key: 'minutes', label: 'minutes', one: 'minute', per: 1 },
+  { key: 'hours', label: 'hours', one: 'hour', per: 60 },
+  { key: 'days', label: 'days', one: 'day', per: 1440 },
+] as const;
+type Unit = (typeof UNITS)[number];
+
+const bestUnit = (m: number): Unit =>
+  [...UNITS].reverse().find((u) => m % u.per === 0) ?? UNITS[0];
+
+export function describeMinutes(m: number) {
+  const u = bestUnit(m);
+  const n = m / u.per;
+  return `${n} ${n === 1 ? u.one : u.label}`;
+}
+
+const FIELD =
+  'h-11 rounded-lg border border-line bg-bg text-base font-medium transition-colors focus:border-brand focus:bg-surface aria-[invalid=true]:border-danger';
+
+/**
+ * "Delete after [ 3 ] views or [ 2 ] [days]": the whole setting is one
+ * sentence of always-visible fields. Type a number, use ↑/↓, or pick a unit.
+ * Reports the count, and the duration in minutes (null while invalid).
+ */
+export default function Limits({
+  lead,
+  noun,
+  count,
+  onCount,
+  countMax,
+  initialMinutes,
+  minMinutes,
+  maxMinutes,
+  onMinutes,
+}: {
+  lead: string;
+  noun: readonly [string, string];
+  count: number;
+  onCount: (n: number) => void;
+  countMax: number;
+  initialMinutes: number;
+  minMinutes: number;
+  maxMinutes: number;
+  onMinutes: (m: number | null) => void;
+}) {
+  const id = useId();
+  const [countDraft, setCountDraft] = useState<string | null>(null);
+  const [unit, setUnit] = useState<Unit>(() => bestUnit(initialMinutes));
+  const [amount, setAmount] = useState(() =>
+    String(initialMinutes / bestUnit(initialMinutes).per),
+  );
+
+  const minutes = amount === '' ? null : Number(amount) * unit.per;
+  const timeOk = minutes !== null && minutes >= minMinutes && minutes <= maxMinutes;
+  const timeError = timeOk
+    ? ''
+    : minutes === null
+      ? 'Enter a time.'
+      : minutes < minMinutes
+        ? `Time must be at least ${describeMinutes(minMinutes)}.`
+        : `Time can be at most ${describeMinutes(maxMinutes)}.`;
+
+  const clampCount = (n: number) => Math.min(countMax, Math.max(1, Math.round(n)));
+
+  function setTime(a: string, u: Unit) {
+    setAmount(a);
+    setUnit(u);
+    const m = a === '' ? null : Number(a) * u.per;
+    onMinutes(m !== null && m >= minMinutes && m <= maxMinutes ? m : null);
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <label htmlFor={`${id}-n`}>{lead}</label>
+        <input
+          id={`${id}-n`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={countDraft ?? String(count)}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+            if (raw === '') return setCountDraft('');
+            const n = clampCount(Number(raw));
+            setCountDraft(String(n));
+            onCount(n);
+          }}
+          onBlur={() => setCountDraft(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              setCountDraft(null);
+              onCount(clampCount(count + (e.key === 'ArrowUp' ? 1 : -1)));
+            }
+          }}
+          className={`${FIELD} w-16 text-center tabular-nums`}
+        />
+        <span aria-live="polite">{count === 1 ? noun[0] : noun[1]}</span>
+        <span className="text-muted">or after</span>
+        <input
+          aria-label="Time limit"
+          inputMode="numeric"
+          autoComplete="off"
+          value={amount}
+          aria-invalid={!timeOk}
+          aria-describedby={timeOk ? undefined : `${id}-err`}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setTime(e.target.value.replace(/\D/g, '').slice(0, 5), unit)}
+          className={`${FIELD} w-20 text-center tabular-nums`}
+        />
+        <select
+          aria-label="Time unit"
+          value={unit.key}
+          onChange={(e) =>
+            setTime(amount, UNITS.find((u) => u.key === e.target.value) ?? UNITS[0])
+          }
+          className={`${FIELD} px-3`}
+        >
+          {UNITS.map((u) => (
+            <option key={u.key} value={u.key}>
+              {u.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!timeOk && (
+        <p id={`${id}-err`} role="alert" className="mt-3 text-sm text-danger">
+          {timeError}
+        </p>
+      )}
+    </div>
+  );
+}
