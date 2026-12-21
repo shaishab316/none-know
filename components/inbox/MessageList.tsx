@@ -10,6 +10,16 @@ import {
   FiTrash2,
 } from 'react-icons/fi';
 import { timeAgo, useNow } from '@/lib/time';
+import MessageViewer from './MessageViewer';
+
+/** Characters shown on a card before "…". The full text opens on click. */
+const PREVIEW_CHARS = 20;
+
+/** First PREVIEW_CHARS characters on one line (whole code points, so emoji stay intact). */
+function preview(text: string) {
+  const flat = Array.from(text.replace(/\s+/g, ' ').trim());
+  return flat.length > PREVIEW_CHARS ? `${flat.slice(0, PREVIEW_CHARS).join('')}…` : flat.join('');
+}
 
 export type Msg = {
   id: string;
@@ -47,6 +57,27 @@ export default function MessageList({
   const now = useNow();
   const [copied, setCopied] = useState('');
   const [confirming, setConfirming] = useState('');
+  /** The open message, and the card it grows from. */
+  const [viewing, setViewing] = useState<{ id: string; card: HTMLElement } | null>(null);
+  const open = viewing && messages.find((m) => m.id === viewing.id && m.text !== null);
+
+  const metaOf = (m: Msg) => (
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
+      {m.name && (
+        <span className="max-w-48 truncate font-semibold" title="Name given by the sender">
+          {m.name}
+        </span>
+      )}
+      {m.ip && (
+        <span className="font-mono text-muted" title="Sent from this IP address">
+          {m.ip}
+        </span>
+      )}
+      <time dateTime={m.at} title={fmt(m.at)} className="text-muted">
+        {timeAgo(m.at, now)}
+      </time>
+    </div>
+  );
 
   async function copy(id: string, text: string) {
     try {
@@ -73,21 +104,7 @@ export default function MessageList({
       {messages.map((m) => (
         <li key={m.id} className="pop overflow-hidden rounded-xl border border-line bg-bg">
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-1.5">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
-              {m.name && (
-                <span className="max-w-48 truncate font-semibold" title="Name given by the sender">
-                  {m.name}
-                </span>
-              )}
-              {m.ip && (
-                <span className="font-mono text-muted" title="Sent from this IP address">
-                  {m.ip}
-                </span>
-              )}
-              <time dateTime={m.at} title={fmt(m.at)} className="text-muted">
-                {timeAgo(m.at, now)}
-              </time>
-            </div>
+            {metaOf(m)}
             <div className="flex items-center gap-1">
               {confirming === m.id ? (
                 <>
@@ -140,14 +157,28 @@ export default function MessageList({
               Couldn’t be decrypted. It is corrupted or not for this inbox.
             </p>
           ) : (
-            <p className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-sm leading-relaxed">
-              {m.text}
-            </p>
+            <button
+              type="button"
+              onClick={(e) => setViewing({ id: m.id, card: e.currentTarget })}
+              aria-label="Open message"
+              className="block w-full truncate p-4 text-left font-mono text-sm hover:bg-surface-2"
+            >
+              {preview(m.text)}
+            </button>
           )}
         </li>
       ))}
     </ul>
     {pager && pager.total > pager.pageSize && <Pager {...pager} />}
+    {open && (
+      <MessageViewer
+        key={open.id}
+        text={open.text!}
+        meta={metaOf(open)}
+        from={viewing.card}
+        onClose={() => setViewing(null)}
+      />
+    )}
     </div>
   );
 }
