@@ -60,6 +60,15 @@ export const SubmitSchema = z.object({
   captchaToken: z.string().min(1).max(4096),
 });
 
+/** Upgrade path for inboxes created before delete tokens: prove the private key, then enroll. */
+export const DeleteChallengeSchema = z.object({ id: InboxIdSchema, authToken: AuthTokenSchema });
+export const ClaimDeleteSchema = z.object({
+  id: InboxIdSchema,
+  authToken: AuthTokenSchema,
+  proof: b64u(43, 43),
+  deleteToken: DeleteTokenSchema,
+});
+
 export const PushSubSchema = z.object({
   id: InboxIdSchema,
   authToken: AuthTokenSchema,

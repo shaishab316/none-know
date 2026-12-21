@@ -43,6 +43,7 @@ import {
   unwrapPkcs8,
   importPrivate,
   deriveDeleteToken,
+  deleteClaimProof,
 } from '@/lib/inbox-crypto';
 import { getPasskeyFactor } from '@/lib/passkey';
 
@@ -62,6 +63,7 @@ type OpenedInbox = {
   credentialId: string | null;
   wrappedPrivateKey: string;
   hasRecovery: boolean;
+  deletable: boolean;
   pushAvailable: boolean;
   pushEndpoints: string[];
   publicKey: string;
@@ -82,6 +84,8 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const open = trpc.inbox.open.useMutation();
   const del = trpc.inbox.deleteSubmission.useMutation();
   const destroy = trpc.inbox.destroy.useMutation();
+  const deleteChallenge = trpc.inbox.deleteChallenge.useMutation();
+  const claimDelete = trpc.inbox.claimDelete.useMutation();
 
   const [authToken, setAuthToken] = useState('');
   const [meta, setMeta] = useState<OpenedInbox | null>(null);
@@ -175,11 +179,13 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           : await getPasskeyFactor(meta.credentialId!, meta.salt);
       const pkcs8 = await unwrapPkcs8(meta.wrappedPrivateKey, factor, ownerToken);
       const key = await importPrivate(pkcs8);
-      setDeleteToken(await deriveDeleteToken(pkcs8));
+      const dt = await deriveDeleteToken(pkcs8);
+      setDeleteToken(dt);
       setPrivateKey(key);
       setPassword('');
       await decryptAll(meta, key);
       armLock();
+      if (!meta.deletable) void enableDelete(key, dt);
     } catch {
       setError(
         meta.method === 'password'
@@ -188,6 +194,20 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Older inboxes have no delete token yet: prove we hold the key, then store one. */
+  async function enableDelete(key: CryptoKey, dt: string) {
+    try {
+      const { ephemeralPublicKey } = await deleteChallenge.mutateAsync({ id, authToken });
+      if (ephemeralPublicKey) {
+        const proof = await deleteClaimProof(key, ephemeralPublicKey, id);
+        await claimDelete.mutateAsync({ id, authToken, proof, deleteToken: dt });
+      }
+      setMeta((m) => (m ? { ...m, deletable: true } : m));
+    } catch {
+      /* deleting stays off; the server explains if they try */
     }
   }
 

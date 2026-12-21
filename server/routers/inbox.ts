@@ -1,10 +1,12 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createECDH, createHash, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { router, publicProcedure, limited } from '@/server/trpc';
 import {
   AuthTokenSchema,
+  ClaimDeleteSchema,
   CreateInboxSchema,
+  DeleteChallengeSchema,
   DeleteTokenSchema,
   InboxIdSchema,
   PushSubSchema,
@@ -31,6 +33,9 @@ const sha256hex = (v: string) => createHash('sha256').update(v).digest('hex');
 /** Raw (not yet validated) input, so clamp it before using it in a key. */
 const byInbox = (i: unknown) =>
   String((i as { id?: unknown } | null)?.id ?? '').slice(0, 22);
+
+/** Must match the client's deleteClaimProof(). */
+const CLAIM_INFO = 'noneknow-inbox-delete-claim-v1';
 
 const notFound = () =>
   new TRPCError({ code: 'NOT_FOUND', message: 'Inbox not available' });
@@ -65,7 +70,7 @@ async function requireDeleter(id: string, deleteToken: string) {
   if (!inbox.deleteHash) {
     throw new TRPCError({
       code: 'FORBIDDEN',
-      message: 'This inbox can’t be deleted by hand. It will expire on its own.',
+      message: 'Lock and unlock this inbox again to turn on deleting.',
     });
   }
   if (!sameHash(deleteToken, inbox.deleteHash)) throw notFound();
@@ -186,6 +191,7 @@ export const inboxRouter = router({
         credentialId: inbox.credentialId ?? null,
         wrappedPrivateKey: inbox.wrappedPrivateKey,
         hasRecovery: !!inbox.recoveryHash,
+        deletable: !!inbox.deleteHash,
         pushAvailable: pushEnabled,
         pushEndpoints: inbox.push.map((p) => p.endpoint),
         publicKey: inbox.publicKey,
@@ -269,6 +275,7 @@ export const inboxRouter = router({
       return {
         id: inbox._id,
         recoveryWrapped: inbox.recoveryWrapped,
+        deletable: !!inbox.deleteHash,
         publicKey: inbox.publicKey,
         expiresAt: inbox.ttl,
         maxMessages: inbox.maxMessages,
@@ -279,6 +286,53 @@ export const inboxRouter = router({
           createdAt: s.createdAt,
         })),
       };
+    }),
+
+  /**
+   * For inboxes created before delete tokens existed. The server picks a fresh ECDH
+   * key; only the holder of the inbox's private key can compute the shared secret,
+   * so answering proves the caller unlocked it (not just that they have the link).
+   */
+  deleteChallenge: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
+    .input(DeleteChallengeSchema)
+    .mutation(async ({ input }) => {
+      const inbox = await requireOwner(input.id, input.authToken);
+      if (inbox.deleteHash) return { ephemeralPublicKey: null };
+      const ecdh = createECDH('prime256v1');
+      const ephRaw = ecdh.generateKeys();
+      const shared = ecdh.computeSecret(Buffer.from(inbox.publicKey, 'base64url'));
+      const proof = Buffer.from(
+        hkdfSync('sha256', shared, ephRaw, `${CLAIM_INFO}:${input.id}`, 32),
+      ).toString('base64url');
+      await Inbox.updateOne(
+        { _id: input.id, deleteHash: { $exists: false } },
+        { $set: { deleteClaim: { hash: sha256hex(proof), exp: new Date(Date.now() + 5 * 60_000) } } },
+      );
+      return { ephemeralPublicKey: ephRaw.toString('base64url') };
+    }),
+
+  /** Answers the challenge and stores the delete token. Once only; the claim is single-use. */
+  claimDelete: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
+    .input(ClaimDeleteSchema)
+    .mutation(async ({ input }) => {
+      await requireOwner(input.id, input.authToken);
+      const res = await Inbox.updateOne(
+        {
+          _id: input.id,
+          deleteHash: { $exists: false },
+          'deleteClaim.hash': sha256hex(input.proof),
+          'deleteClaim.exp': { $gt: new Date() },
+        },
+        { $set: { deleteHash: sha256hex(input.deleteToken) }, $unset: { deleteClaim: 1 } },
+      );
+      if (res.modifiedCount !== 1) {
+        // Burn the claim so a wrong answer can't be retried against it.
+        await Inbox.updateOne({ _id: input.id }, { $unset: { deleteClaim: 1 } });
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Couldn’t confirm this inbox’s key.' });
+      }
+      return { ok: true as const };
     }),
 
   deleteSubmission: publicProcedure

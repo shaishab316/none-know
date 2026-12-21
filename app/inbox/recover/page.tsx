@@ -19,6 +19,7 @@ import { trpc } from '@/utils/trpc';
 import {
   decryptFromInbox,
   deriveDeleteToken,
+  deleteClaimProof,
   importPrivate,
   recoveryAuthToken,
   unwrapPkcs8WithRecovery,
@@ -31,6 +32,8 @@ export default function RecoverPage() {
   const recover = trpc.inbox.recover.useMutation();
   const del = trpc.inbox.deleteSubmission.useMutation();
   const destroy = trpc.inbox.destroy.useMutation();
+  const deleteChallenge = trpc.inbox.deleteChallenge.useMutation();
+  const claimDelete = trpc.inbox.claimDelete.useMutation();
 
   const [text, setText] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -85,9 +88,23 @@ export default function RecoverPage() {
     const d = await recover.mutateAsync({ recoveryAuthToken: token });
     const pkcs8 = await unwrapPkcs8WithRecovery(d.recoveryWrapped, entropy);
     const key = await importPrivate(pkcs8);
-    session.current = { key, token, deleteToken: await deriveDeleteToken(pkcs8) };
+    const deleteToken = await deriveDeleteToken(pkcs8);
+    session.current = { key, token, deleteToken };
     setData(d);
     await decryptAll(d, key);
+    if (!d.deletable) void enableDelete(d.id, key, token, deleteToken);
+  }
+
+  /** Older inboxes have no delete token yet: prove we hold the key, then store one. */
+  async function enableDelete(id: string, key: CryptoKey, authToken: string, deleteToken: string) {
+    try {
+      const { ephemeralPublicKey } = await deleteChallenge.mutateAsync({ id, authToken });
+      if (!ephemeralPublicKey) return;
+      const proof = await deleteClaimProof(key, ephemeralPublicKey, id);
+      await claimDelete.mutateAsync({ id, authToken, proof, deleteToken });
+    } catch {
+      /* deleting stays off; the server explains if they try */
+    }
   }
 
   async function onSubmit(e: React.FormEvent) {

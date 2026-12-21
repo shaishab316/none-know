@@ -14,6 +14,11 @@ export interface IInbox extends Document<string> {
   recoveryHash?: string;
   /** SHA-256 (hex) of the delete token, which can only be derived by unlocking the key. */
   deleteHash?: string;
+  /**
+   * Short-lived challenge for inboxes made before delete tokens existed: hash of the
+   * answer only the private key can compute, and when it stops being valid.
+   */
+  deleteClaim?: { hash: string; exp: Date };
   recoveryWrapped?: string;
   /** Browser push subscriptions (max 3). Used only to say "you have a message". */
   push: { endpoint: string; p256dh: string; auth: string }[];
@@ -39,6 +44,10 @@ const InboxSchema = new Schema<IInbox>(
     authHash: { type: String, required: true },
     recoveryHash: { type: String },
     deleteHash: { type: String },
+    deleteClaim: {
+      type: new Schema({ hash: String, exp: Date }, { _id: false }),
+      default: undefined,
+    },
     recoveryWrapped: { type: String },
     push: {
       type: [

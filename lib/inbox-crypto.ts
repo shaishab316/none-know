@@ -165,6 +165,23 @@ export async function deriveDeleteToken(pkcs8: Bytes): Promise<string> {
   return toB64(await hkdfBits(pkcs8, new Uint8Array(0), 'noneknow-inbox-delete-v1'));
 }
 
+/**
+ * Answer to the server's delete-claim challenge (older inboxes only): the ECDH
+ * secret between the inbox key and the server's one-off key, bound to the inbox id.
+ */
+export async function deleteClaimProof(
+  privateKey: CryptoKey,
+  ephemeralPublicKey: string,
+  inboxId: string,
+): Promise<string> {
+  const ephRaw = fromB64(ephemeralPublicKey);
+  const eph = await crypto.subtle.importKey('raw', ephRaw, EC, false, []);
+  const shared = new Uint8Array(
+    await crypto.subtle.deriveBits({ name: 'ECDH', public: eph }, privateKey, 256),
+  );
+  return toB64(await hkdfBits(shared, ephRaw, `noneknow-inbox-delete-claim-v1:${inboxId}`));
+}
+
 /* ------------------------------ recovery phrase ----------------------------- */
 /*
  * A 24-word phrase = 256 random bits. From those bits we derive two unrelated
