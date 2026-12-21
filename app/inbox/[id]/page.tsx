@@ -35,8 +35,6 @@ import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import {
   buildRecovery,
-  decryptFromInbox,
-  decryptSender,
   deriveAuthToken,
   fingerprint,
   fromB64,
@@ -45,7 +43,7 @@ import {
   importPrivate,
   deriveDeleteToken,
   deleteClaimProof,
-  unpackMessage,
+  openMessages,
 } from '@/lib/inbox-crypto';
 import { getPasskeyFactor } from '@/lib/passkey';
 
@@ -71,13 +69,7 @@ type OpenedInbox = {
   publicKey: string;
   expiresAt: Date | string;
   maxMessages: number;
-  submissions: {
-    id: string;
-    ephemeralPublicKey: string;
-    cipher: string;
-    sender: { ephemeralPublicKey: string; cipher: string } | null;
-    createdAt: Date | string;
-  }[];
+  count: number;
 };
 
 export default function OwnerInboxPage({ params }: { params: Promise<{ id: string }> }) {
@@ -85,6 +77,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const ownerTokenB64 = useSyncExternalStore(subscribe, getHash, getServerHash);
 
   const open = trpc.inbox.open.useMutation();
+  const page = trpc.inbox.messages.useMutation();
   const del = trpc.inbox.deleteSubmission.useMutation();
   const destroy = trpc.inbox.destroy.useMutation();
   const deleteChallenge = trpc.inbox.deleteChallenge.useMutation();
@@ -96,6 +89,8 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [privateKey, setPrivateKey] = useState<CryptoKey | null>(null);
   const [deleteToken, setDeleteToken] = useState('');
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -141,6 +136,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     setPrivateKey(null);
     setDeleteToken('');
     setMessages([]);
+    setNext(null);
     setPassword('');
     setRecPassword('');
     setWords(null);
@@ -155,24 +151,26 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
 
   useEffect(() => () => clearTimeout(lockTimer.current), []);
 
-  async function decryptAll(data: OpenedInbox, key: CryptoKey) {
-    const out: Msg[] = await Promise.all(
-      data.submissions.map(async (s) => {
-        let text: string | null = null;
-        let name: string | null = null;
-        let ip: string | null = null;
-        try {
-          ({ text, name } = unpackMessage(
-            await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, id),
-          ));
-        } catch {
-          /* tampered or foreign ciphertext: shown as unreadable */
-        }
-        if (s.sender) ip = await decryptSender(key, s.sender, id).catch(() => null);
-        return { id: s.id, text, name, ip, at: String(s.createdAt) };
-      }),
-    );
-    setMessages(out.reverse());
+  /** Newest page, or the next older one after `before`. Decrypted here. */
+  async function loadPage(key: CryptoKey, token: string, before?: string) {
+    const res = await page.mutateAsync({ id, authToken: token, before });
+    const out: Msg[] = await openMessages(key, res.items, id);
+    setMessages((m) => (before ? [...m, ...out] : out));
+    setNext(res.next);
+  }
+
+  async function loadMore() {
+    if (!privateKey || !next || loadingMore) return;
+    setLoadingMore(true);
+    setNotice('');
+    try {
+      await loadPage(privateKey, authToken, next);
+      armLock();
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t load more. Check your connection.'));
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   async function unlock(e?: React.FormEvent) {
@@ -191,7 +189,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
       setDeleteToken(dt);
       setPrivateKey(key);
       setPassword('');
-      await decryptAll(meta, key);
+      await loadPage(key, authToken);
       armLock();
       if (!meta.deletable) void enableDelete(key, dt);
     } catch {
@@ -226,7 +224,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     try {
       const data = await open.mutateAsync({ id, authToken });
       setMeta(data);
-      await decryptAll(data, privateKey);
+      await loadPage(privateKey, authToken);
       armLock();
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t refresh. Check your connection.'));
@@ -240,6 +238,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     try {
       await del.mutateAsync({ id, deleteToken, submissionId: mid });
       setMessages((m) => m.filter((x) => x.id !== mid));
+      setMeta((m) => (m ? { ...m, count: Math.max(0, m.count - 1) } : m));
       armLock();
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
@@ -361,9 +360,8 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     return (
       <Panel>
         <Status icon={FiLock} title="Unlock your inbox">
-          {meta.submissions.length} encrypted message
-          {meta.submissions.length === 1 ? '' : 's'} waiting. Opened on this
-          device only.
+          {meta.count.toLocaleString()} encrypted message
+          {meta.count === 1 ? '' : 's'} waiting. Opened on this device only.
         </Status>
         <form onSubmit={unlock} className="mt-8 space-y-6">
           {meta.method === 'password' ? (
@@ -472,9 +470,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         <div>
           <div className="mb-2 flex items-center justify-between text-sm">
             <span className="font-medium tabular-nums">
-              {messages.length} of {meta.maxMessages} messages
+              {meta.count.toLocaleString()} of {meta.maxMessages.toLocaleString()} messages
             </span>
-            {messages.length >= meta.maxMessages && (
+            {meta.count >= meta.maxMessages && (
               <span className="text-xs font-medium text-danger">Full</span>
             )}
           </div>
@@ -483,14 +481,14 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
             aria-label="Inbox capacity"
             aria-valuemin={0}
             aria-valuemax={meta.maxMessages}
-            aria-valuenow={messages.length}
+            aria-valuenow={meta.count}
             className="h-1.5 overflow-hidden rounded-full bg-surface-2"
           >
             <div
               className={`h-full rounded-full transition-all duration-500 ${
-                messages.length >= meta.maxMessages ? 'bg-danger' : 'bg-brand'
+                meta.count >= meta.maxMessages ? 'bg-danger' : 'bg-brand'
               }`}
-              style={{ width: `${Math.min(100, (messages.length / meta.maxMessages) * 100)}%` }}
+              style={{ width: `${Math.min(100, (meta.count / meta.maxMessages) * 100)}%` }}
             />
           </div>
         </div>
@@ -514,7 +512,12 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           </p>
         )}
 
-        <MessageList messages={messages} onDelete={remove} />
+        <MessageList
+          messages={messages}
+          onDelete={remove}
+          onMore={next ? loadMore : undefined}
+          loadingMore={loadingMore}
+        />
 
         {meta.pushAvailable && (
           <NotifyToggle id={id} authToken={authToken} serverEndpoints={meta.pushEndpoints} />

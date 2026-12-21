@@ -16,7 +16,7 @@ export const SubmissionIdSchema = z.string().regex(/^[a-f0-9]{24}$/);
 /** Raw uncompressed P-256 point: 65 bytes → 87 base64url chars. */
 export const PublicKeySchema = b64u(87, 87);
 
-export const MAX_INBOX_MESSAGES = 25;
+export const MAX_INBOX_MESSAGES = 10_000;
 export const MIN_PASSWORD_LENGTH = 12;
 
 /** Wrapped copy of the private key under a 24-word phrase, plus the token that proves the phrase. */
@@ -56,8 +56,7 @@ export const CreateInboxSchema = z.object({
 export const SubmitSchema = z.object({
   id: InboxIdSchema,
   ephemeralPublicKey: PublicKeySchema,
-  // 10,000 chars ≤ 30,000 UTF-8 bytes, + name/framing (~200) + IV/tag (28) → ~40.3k base64url.
-  cipher: b64u(38, 40_500),
+  cipher: b64u(38, 140_000),
   captchaToken: z.string().min(1).max(4096),
 });
 
@@ -68,6 +67,13 @@ export const ClaimDeleteSchema = z.object({
   authToken: AuthTokenSchema,
   proof: b64u(43, 43),
   deleteToken: DeleteTokenSchema,
+});
+
+/** Owner only. Newest first; pass the last id you got as `before` for the next page. */
+export const MessagesPageSchema = z.object({
+  id: InboxIdSchema,
+  authToken: AuthTokenSchema,
+  before: SubmissionIdSchema.optional(),
 });
 
 export const PushSubSchema = z.object({

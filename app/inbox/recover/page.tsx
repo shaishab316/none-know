@@ -17,14 +17,12 @@ import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import {
-  decryptFromInbox,
-  decryptSender,
   deriveDeleteToken,
   deleteClaimProof,
   importPrivate,
   recoveryAuthToken,
+  openMessages,
   unwrapPkcs8WithRecovery,
-  unpackMessage,
 } from '@/lib/inbox-crypto';
 import { PHRASE_WORDS, phraseToEntropy, splitWords } from '@/lib/recovery-phrase';
 
@@ -32,6 +30,7 @@ type Recovered = Awaited<ReturnType<ReturnType<typeof trpc.inbox.recover.useMuta
 
 export default function RecoverPage() {
   const recover = trpc.inbox.recover.useMutation();
+  const page = trpc.inbox.messages.useMutation();
   const del = trpc.inbox.deleteSubmission.useMutation();
   const destroy = trpc.inbox.destroy.useMutation();
   const deleteChallenge = trpc.inbox.deleteChallenge.useMutation();
@@ -45,29 +44,34 @@ export default function RecoverPage() {
   const [notice, setNotice] = useState('');
   const [data, setData] = useState<Recovered | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [destroyed, setDestroyed] = useState(false);
   // Kept only while this page is open; never stored.
   const session = useRef<{ key: CryptoKey; token: string; deleteToken: string } | null>(null);
 
   const count = splitWords(text).length;
 
-  async function decryptAll(d: Recovered, key: CryptoKey) {
-    const out = await Promise.all(
-      d.submissions.map(async (s) => {
-        let text: string | null = null;
-        let name: string | null = null;
-        try {
-          ({ text, name } = unpackMessage(
-            await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, d.id),
-          ));
-        } catch {
-          /* shown as unreadable */
-        }
-        const ip = s.sender ? await decryptSender(key, s.sender, d.id).catch(() => null) : null;
-        return { id: s.id, text, name, ip, at: String(s.createdAt) };
-      }),
-    );
-    setMessages(out.reverse());
+  /** Newest page, or the next older one after `before`. The recovery token is the auth. */
+  async function loadPage(id: string, key: CryptoKey, token: string, before?: string) {
+    const res = await page.mutateAsync({ id, authToken: token, before });
+    const out: Msg[] = await openMessages(key, res.items, id);
+    setMessages((m) => (before ? [...m, ...out] : out));
+    setNext(res.next);
+  }
+
+  async function loadMore() {
+    const s = session.current;
+    if (!s || !data || !next || loadingMore) return;
+    setLoadingMore(true);
+    setNotice('');
+    try {
+      await loadPage(data.id, s.key, s.token, next);
+    } catch (err) {
+      setNotice(friendlyError(err, 'Couldn’t load more. Check your connection.'));
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   /** Read the saved .txt on this device. It is never uploaded anywhere. */
@@ -85,6 +89,7 @@ export default function RecoverPage() {
     session.current = null;
     setData(null);
     setMessages([]);
+    setNext(null);
     setText('');
     setFileName('');
   }
@@ -97,7 +102,7 @@ export default function RecoverPage() {
     const deleteToken = await deriveDeleteToken(pkcs8);
     session.current = { key, token, deleteToken };
     setData(d);
-    await decryptAll(d, key);
+    await loadPage(d.id, key, token);
     if (!d.deletable) void enableDelete(d.id, key, token, deleteToken);
   }
 
@@ -147,7 +152,7 @@ export default function RecoverPage() {
     try {
       const d = await recover.mutateAsync({ recoveryAuthToken: s.token });
       setData(d);
-      await decryptAll(d, s.key);
+      await loadPage(d.id, s.key, s.token);
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t refresh. Check your connection.'));
     } finally {
@@ -162,6 +167,7 @@ export default function RecoverPage() {
     try {
       await del.mutateAsync({ id: data.id, deleteToken: s.deleteToken, submissionId: mid });
       setMessages((m) => m.filter((x) => x.id !== mid));
+      setData((d) => (d ? { ...d, count: Math.max(0, d.count - 1) } : d));
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
     }
@@ -295,7 +301,8 @@ export default function RecoverPage() {
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Recovered inbox</h1>
             <p className="mt-1 text-sm text-muted tabular-nums">
-              {messages.length} of {data.maxMessages} messages · until {fmt(data.expiresAt)}
+              {data.count.toLocaleString()} of {data.maxMessages.toLocaleString()} messages · until{' '}
+              {fmt(data.expiresAt)}
             </p>
           </div>
           <div className="flex gap-2">
@@ -327,7 +334,12 @@ export default function RecoverPage() {
           </p>
         )}
 
-        <MessageList messages={messages} onDelete={remove} />
+        <MessageList
+          messages={messages}
+          onDelete={remove}
+          onMore={next ? loadMore : undefined}
+          loadingMore={loadingMore}
+        />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">
           <span>Opened with your recovery phrase. Nothing is saved on this device.</span>

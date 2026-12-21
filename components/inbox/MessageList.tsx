@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { FiCheck, FiCopy, FiInbox, FiTrash2 } from 'react-icons/fi';
+import { FiCheck, FiChevronDown, FiCopy, FiInbox, FiTrash2 } from 'react-icons/fi';
+import Spinner from '@/components/Spinner';
 import { timeAgo, useNow } from '@/lib/time';
 
 export type Msg = {
@@ -24,9 +25,14 @@ export const fmt = (d: Date | string) =>
 export default function MessageList({
   messages,
   onDelete,
+  onMore,
+  loadingMore,
 }: {
   messages: Msg[];
   onDelete: (id: string) => void;
+  /** Set when older messages are left to load. */
+  onMore?: () => void;
+  loadingMore?: boolean;
 }) {
   const now = useNow();
   const [copied, setCopied] = useState('');
@@ -55,6 +61,7 @@ export default function MessageList({
   }
 
   return (
+    <div className="space-y-3">
     <ul className="space-y-3">
       {messages.map((m) => (
         <li key={m.id} className="pop overflow-hidden rounded-xl border border-line bg-bg">
@@ -133,5 +140,17 @@ export default function MessageList({
         </li>
       ))}
     </ul>
+    {onMore && (
+      <button
+        type="button"
+        onClick={onMore}
+        disabled={loadingMore}
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
+      >
+        {loadingMore ? <Spinner /> : <FiChevronDown aria-hidden="true" />}
+        {loadingMore ? 'Loading' : 'Load older messages'}
+      </button>
+    )}
+    </div>
   );
 }

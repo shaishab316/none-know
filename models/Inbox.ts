@@ -23,6 +23,9 @@ export interface IInbox extends Document<string> {
   /** Browser push subscriptions (max 3). Used only to say "you have a message". */
   push: { endpoint: string; p256dh: string; auth: string }[];
   maxMessages: number;
+  /** Messages currently held (in the InboxMessage collection). Missing on old inboxes = 0. */
+  count?: number;
+  /** Old inboxes kept messages here; they are moved to InboxMessage on first use. */
   submissions: {
     _id: mongoose.Types.ObjectId;
     ephemeralPublicKey: string;
@@ -65,6 +68,7 @@ const InboxSchema = new Schema<IInbox>(
       default: [],
     },
     maxMessages: { type: Number, required: true, min: 1 },
+    count: { type: Number, default: 0 },
     submissions: {
       type: [
         new Schema(

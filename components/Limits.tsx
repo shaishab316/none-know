@@ -88,7 +88,7 @@ export default function Limits({
             value={countDraft ?? String(count)}
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => {
-              const raw = e.target.value.replace(/\D/g, '').slice(0, 3);
+              const raw = e.target.value.replace(/\D/g, '').slice(0, String(countMax).length);
               if (raw === '') return setCountDraft('');
               const n = clampCount(Number(raw));
               setCountDraft(String(n));
@@ -102,7 +102,8 @@ export default function Limits({
                 onCount(clampCount(count + (e.key === 'ArrowUp' ? 1 : -1)));
               }
             }}
-            className={`${FIELD} w-16 text-center tabular-nums`}
+            style={{ width: `${Math.max(4, String(countMax).length + 2)}ch` }}
+            className={`${FIELD} min-w-16 text-center tabular-nums`}
           />
           <span aria-live="polite">{count === 1 ? noun[0] : noun[1]}</span>
         </div>

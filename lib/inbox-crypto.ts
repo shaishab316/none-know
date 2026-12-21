@@ -292,6 +292,39 @@ export function unpackMessage(plain: string): { name: string | null; text: strin
   return { name: rest.slice(0, cut) || null, text: rest.slice(cut + 1) };
 }
 
+type SealedNote = { ephemeralPublicKey: string; cipher: string };
+
+/** Decrypts one page of messages from the server, keeping its order. */
+export function openMessages(
+  privateKey: CryptoKey,
+  items: {
+    id: string;
+    ephemeralPublicKey: string;
+    cipher: string;
+    sender: SealedNote | null;
+    createdAt: Date | string;
+  }[],
+  inboxId: string,
+) {
+  return Promise.all(
+    items.map(async (s) => {
+      let text: string | null = null;
+      let name: string | null = null;
+      try {
+        ({ text, name } = unpackMessage(
+          await decryptFromInbox(privateKey, s.ephemeralPublicKey, s.cipher, inboxId),
+        ));
+      } catch {
+        /* tampered or foreign ciphertext: shown as unreadable */
+      }
+      const ip = s.sender
+        ? await decryptSender(privateKey, s.sender, inboxId).catch(() => null)
+        : null;
+      return { id: s.id, text, name, ip, at: String(s.createdAt) };
+    }),
+  );
+}
+
 /* -------------------------------- strength --------------------------------- */
 
 /** Rough entropy estimate in bits (charset size × length). Good enough for a meter. */

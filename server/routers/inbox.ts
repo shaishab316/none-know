@@ -9,6 +9,7 @@ import {
   DeleteChallengeSchema,
   DeleteTokenSchema,
   InboxIdSchema,
+  MessagesPageSchema,
   PushSubSchema,
   PushUnsubSchema,
   RecoverSchema,
@@ -19,6 +20,7 @@ import {
 import { connectDB } from '@/lib/db';
 import { verifyCaptcha } from '@/lib/captcha';
 import Inbox from '@/models/Inbox';
+import InboxMessage from '@/models/InboxMessage';
 import { isAllowedEndpoint, notify, pushEnabled } from '@/lib/push';
 import { sealToInbox } from '@/lib/inbox-server-crypto';
 
@@ -77,6 +79,61 @@ async function requireDeleter(id: string, deleteToken: string) {
   if (!sameHash(deleteToken, inbox.deleteHash)) throw notFound();
   return inbox;
 }
+
+/**
+ * A message page is at most PAGE × ~135 KB (≈2.7 MB), under the host's response cap.
+ * Owners load more as they scroll.
+ */
+const PAGE = 20;
+
+type Sealed = { ephemeralPublicKey?: string; cipher?: string } | null | undefined;
+const sealed = (s: Sealed) =>
+  s?.cipher && s.ephemeralPublicKey
+    ? { ephemeralPublicKey: s.ephemeralPublicKey, cipher: s.cipher }
+    : null;
+
+/**
+ * Inboxes made before messages had their own collection kept them inside the inbox
+ * document. Copy them out (keeping their ids), then empty the array and add them
+ * to the count in one step, so a second caller racing this one changes nothing.
+ */
+async function moveLegacyMessages(id: string) {
+  const old = await Inbox.findOne(
+    { _id: id, 'submissions.0': { $exists: true } },
+    { submissions: 1, ttl: 1 },
+  );
+  if (!old) return;
+  try {
+    await InboxMessage.insertMany(
+      old.submissions.map((s) => ({
+        _id: s._id,
+        inbox: id,
+        ephemeralPublicKey: s.ephemeralPublicKey,
+        cipher: s.cipher,
+        ...(sealed(s.sender) ? { sender: sealed(s.sender) } : {}),
+        createdAt: s.createdAt,
+        ttl: old.ttl,
+      })),
+      { ordered: false },
+    );
+  } catch (e) {
+    // Already copied by a parallel call: fine. Anything else: keep the old array.
+    const errs = (e as { writeErrors?: { code?: number }[] }).writeErrors;
+    if (!errs?.every((w) => w.code === 11000)) throw e;
+  }
+  await Inbox.updateOne({ _id: id, 'submissions.0': { $exists: true } }, [
+    {
+      $set: {
+        count: { $add: [{ $ifNull: ['$count', 0] }, { $size: '$submissions' }] },
+        submissions: [],
+      },
+    },
+  ], { updatePipeline: true });
+}
+
+/** Messages held, counting any not yet moved out of an old inbox. */
+const held = (inbox: { count?: number; submissions: unknown[] }) =>
+  (inbox.count ?? 0) + inbox.submissions.length;
 
 export const inboxRouter = router({
   create: publicProcedure
@@ -141,33 +198,36 @@ export const inboxRouter = router({
       });
     }
     await connectDB();
-    const box = await Inbox.findOne({ _id: input.id, ttl: { $gt: new Date() } }, { publicKey: 1, push: 1 });
-    if (!box) throw notFound();
-    // Shown to the owner only: sealed to the inbox key, never stored in the clear.
-    const sender = ctx.ip ? sealToInbox(ctx.ip, box.publicKey, input.id) : undefined;
-    // Atomic: the inbox can never exceed its message limit.
-    const updated = await Inbox.updateOne(
+    await moveLegacyMessages(input.id);
+    // Atomic: reserve a slot first, so the inbox can never exceed its message limit.
+    const box = await Inbox.findOneAndUpdate(
       {
         _id: input.id,
         ttl: { $gt: new Date() },
-        $expr: { $lt: [{ $size: '$submissions' }, '$maxMessages'] },
+        $expr: { $lt: [{ $ifNull: ['$count', 0] }, '$maxMessages'] },
       },
-      {
-        $push: {
-          submissions: {
-            ephemeralPublicKey: input.ephemeralPublicKey,
-            cipher: input.cipher,
-            ...(sender ? { sender } : {}),
-            createdAt: new Date(),
-          },
-        },
-      },
+      { $inc: { count: 1 } },
+      { projection: { publicKey: 1, push: 1, ttl: 1 } },
     );
-    if (updated.modifiedCount !== 1) {
+    if (!box) {
       throw new TRPCError({
         code: 'NOT_FOUND',
         message: 'This inbox is full, expired or does not exist',
       });
+    }
+    try {
+      // Shown to the owner only: sealed to the inbox key, never stored in the clear.
+      const sender = ctx.ip ? sealToInbox(ctx.ip, box.publicKey, input.id) : undefined;
+      await InboxMessage.create({
+        inbox: input.id,
+        ephemeralPublicKey: input.ephemeralPublicKey,
+        cipher: input.cipher,
+        ...(sender ? { sender } : {}),
+        ttl: box.ttl,
+      });
+    } catch (e) {
+      await Inbox.updateOne({ _id: input.id }, { $inc: { count: -1 } });
+      throw e;
     }
     // Best effort: a failed notification must never fail the send.
     if (pushEnabled) {
@@ -183,7 +243,7 @@ export const inboxRouter = router({
     return { ok: true as const };
   }),
 
-  /** Owner only. Returns wrapped key + ciphertexts; unlocking happens locally. */
+  /** Owner only. Returns the wrapped key and the message count; unlocking happens locally. */
   open: publicProcedure
     .use(limited('inbox.owner', 60, 600))
     .input(z.object({ id: InboxIdSchema, authToken: AuthTokenSchema }))
@@ -202,15 +262,7 @@ export const inboxRouter = router({
         publicKey: inbox.publicKey,
         expiresAt: inbox.ttl,
         maxMessages: inbox.maxMessages,
-        submissions: inbox.submissions.map((s) => ({
-          id: s._id.toString(),
-          ephemeralPublicKey: s.ephemeralPublicKey,
-          cipher: s.cipher,
-          sender: s.sender?.cipher
-            ? { ephemeralPublicKey: s.sender.ephemeralPublicKey, cipher: s.sender.cipher }
-            : null,
-          createdAt: s.createdAt,
-        })),
+        count: held(inbox),
       };
     }),
 
@@ -267,8 +319,39 @@ export const inboxRouter = router({
     }),
 
   /**
+   * Owner only (manage-link or recovery token). One page of ciphertexts, newest
+   * first. Decryption happens locally.
+   */
+  messages: publicProcedure
+    .use(limited('inbox.owner', 60, 600))
+    .input(MessagesPageSchema)
+    .mutation(async ({ input }) => {
+      await requireOwner(input.id, input.authToken);
+      await moveLegacyMessages(input.id);
+      const rows = await InboxMessage.find(
+        { inbox: input.id, ...(input.before ? { _id: { $lt: input.before } } : {}) },
+        { ephemeralPublicKey: 1, cipher: 1, sender: 1, createdAt: 1 },
+      )
+        .sort({ _id: -1 })
+        .limit(PAGE + 1)
+        .lean();
+      const page = rows.slice(0, PAGE);
+      return {
+        items: page.map((s) => ({
+          id: s._id.toString(),
+          ephemeralPublicKey: s.ephemeralPublicKey,
+          cipher: s.cipher,
+          sender: sealed(s.sender),
+          createdAt: s.createdAt,
+        })),
+        next: rows.length > PAGE ? page[page.length - 1]._id.toString() : null,
+      };
+    }),
+
+  /**
    * Public, but needs a 256-bit token that only the phrase can produce. Same
-   * shape as `open`, plus the inbox id and the phrase-wrapped key.
+   * shape as `open`, plus the inbox id and the phrase-wrapped key. Messages come
+   * from `messages`, with the recovery token as the auth token.
    */
   recover: publicProcedure
     .use(limited('inbox.recover', 20, 600))
@@ -287,15 +370,7 @@ export const inboxRouter = router({
         publicKey: inbox.publicKey,
         expiresAt: inbox.ttl,
         maxMessages: inbox.maxMessages,
-        submissions: inbox.submissions.map((s) => ({
-          id: s._id.toString(),
-          ephemeralPublicKey: s.ephemeralPublicKey,
-          cipher: s.cipher,
-          sender: s.sender?.cipher
-            ? { ephemeralPublicKey: s.sender.ephemeralPublicKey, cipher: s.sender.cipher }
-            : null,
-          createdAt: s.createdAt,
-        })),
+        count: held(inbox),
       };
     }),
 
@@ -357,10 +432,11 @@ export const inboxRouter = router({
     )
     .mutation(async ({ input }) => {
       await requireDeleter(input.id, input.deleteToken);
-      await Inbox.updateOne(
-        { _id: input.id },
-        { $pull: { submissions: { _id: input.submissionId } } },
-      );
+      const res = await InboxMessage.deleteOne({ _id: input.submissionId, inbox: input.id });
+      // Frees the slot, as before.
+      if (res.deletedCount === 1) {
+        await Inbox.updateOne({ _id: input.id }, { $inc: { count: -1 } });
+      }
       return { ok: true as const };
     }),
 
@@ -370,6 +446,7 @@ export const inboxRouter = router({
     .mutation(async ({ input }) => {
       await requireDeleter(input.id, input.deleteToken);
       await Inbox.deleteOne({ _id: input.id });
+      await InboxMessage.deleteMany({ inbox: input.id });
       return { ok: true as const };
     }),
 });

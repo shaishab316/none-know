@@ -10,7 +10,7 @@ import Spinner from '@/components/Spinner';
 import TermsCheck from '@/components/TermsCheck';
 import { CheckGroup } from '@/components/CheckRow';
 import FocusField from '@/components/FocusField';
-import { MAX_INBOX_CHARS, MAX_SENDER_NAME } from '@/lib/limits';
+import { MAX_MESSAGE_BYTES, MAX_SENDER_NAME, byteLength, formatBytes } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import { cleanName, encryptToInbox, fingerprint, packMessage } from '@/lib/inbox-crypto';
@@ -136,8 +136,8 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
     );
   }
 
-  const chars = text.length;
-  const tooLong = chars > MAX_INBOX_CHARS;
+  const bytes = byteLength(text);
+  const tooLong = bytes > MAX_MESSAGE_BYTES;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -211,17 +211,15 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
             onChange={setText}
             placeholder="Write the password, key or note"
             invalid={tooLong}
-            maxLength={MAX_INBOX_CHARS}
             meta={
               <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
-                {chars.toLocaleString()} / {MAX_INBOX_CHARS.toLocaleString()}
+                {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
               </span>
             }
           />
           {tooLong && (
             <p role="alert" className="mt-3 text-sm text-danger">
-              Too long by {(chars - MAX_INBOX_CHARS).toLocaleString()} characters. Send it in
-              parts.
+              Too long by {formatBytes(bytes - MAX_MESSAGE_BYTES)}. Send it in parts.
             </p>
           )}
           <p className="mt-2 flex items-start gap-2 text-xs text-muted">
