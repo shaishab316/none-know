@@ -36,6 +36,7 @@ import { trpc } from '@/utils/trpc';
 import {
   buildRecovery,
   decryptFromInbox,
+  decryptSender,
   deriveAuthToken,
   fingerprint,
   fromB64,
@@ -44,6 +45,7 @@ import {
   importPrivate,
   deriveDeleteToken,
   deleteClaimProof,
+  unpackMessage,
 } from '@/lib/inbox-crypto';
 import { getPasskeyFactor } from '@/lib/passkey';
 
@@ -73,6 +75,7 @@ type OpenedInbox = {
     id: string;
     ephemeralPublicKey: string;
     cipher: string;
+    sender: { ephemeralPublicKey: string; cipher: string } | null;
     createdAt: Date | string;
   }[];
 };
@@ -156,12 +159,17 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     const out: Msg[] = await Promise.all(
       data.submissions.map(async (s) => {
         let text: string | null = null;
+        let name: string | null = null;
+        let ip: string | null = null;
         try {
-          text = await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, id);
+          ({ text, name } = unpackMessage(
+            await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, id),
+          ));
         } catch {
           /* tampered or foreign ciphertext: shown as unreadable */
         }
-        return { id: s.id, text, at: String(s.createdAt) };
+        if (s.sender) ip = await decryptSender(key, s.sender, id).catch(() => null);
+        return { id: s.id, text, name, ip, at: String(s.createdAt) };
       }),
     );
     setMessages(out.reverse());

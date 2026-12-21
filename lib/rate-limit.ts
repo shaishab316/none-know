@@ -7,16 +7,20 @@ import RateLimit from '@/models/RateLimit';
 const FALLBACK = randomBytes(32);
 const KEY = process.env.TURNSTILE_SECRET_KEY ?? FALLBACK;
 
+/** The caller's IP as the host reports it, or null if it doesn't look like one. */
+export function clientIp(headers: Headers): string | null {
+  const ip =
+    headers.get('x-real-ip') ?? headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '';
+  return /^[0-9a-fA-F:.]{2,45}$/.test(ip) ? ip : null;
+}
+
 /**
- * Privacy: the visitor's IP is never stored. We keep only a keyed hash that
- * is unusable outside this server, and the row deletes itself when the
- * rate-limit window ends (at most an hour).
+ * Rate limiting keeps only a keyed hash of the IP, unusable outside this server,
+ * and the row deletes itself when the window ends (at most an hour). The one place
+ * an IP is stored is a message sent to an inbox, encrypted so only its owner can read it.
  */
 export function clientId(headers: Headers): string {
-  const ip =
-    headers.get('x-real-ip') ??
-    headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'unknown';
+  const ip = clientIp(headers) ?? 'unknown';
   return createHmac('sha256', KEY).update(ip).digest('base64url').slice(0, 22);
 }
 

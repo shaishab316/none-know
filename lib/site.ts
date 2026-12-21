@@ -25,7 +25,7 @@ export const FAQ = [
   },
   {
     q: 'What data does NoneKnow collect?',
-    a: 'The encrypted message, its view limit and its expiry time. For basic traffic stats we use Vercel Web Analytics, which is cookieless and stores no IP addresses, and it is configured to report nothing from pages that contain messages, inboxes or QR handoffs. Cloudflare Turnstile checks that you are human when you create a message.',
+    a: 'The encrypted message, its view limit and its expiry time. For basic traffic stats we use Vercel Web Analytics, which is cookieless and stores no IP addresses, and it is configured to report nothing from pages that contain messages, inboxes or QR handoffs. Cloudflare Turnstile checks that you are human when you create a message. When you send to a secure inbox, the owner sees the IP address you sent from: the server encrypts it to their key, so only they can read it.',
   },
   {
     q: 'Can I verify this myself?',

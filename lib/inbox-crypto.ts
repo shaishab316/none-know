@@ -221,8 +221,18 @@ export async function buildRecovery(pkcs8: Bytes) {
 
 /* ------------------------- sender → owner (ECIES) --------------------------- */
 
-async function messageKey(sharedBits: Bytes, ephemeralRaw: Bytes, inboxId: string, usage: KeyUsage) {
-  return hkdfAesKey(sharedBits, ephemeralRaw, `noneknow-inbox-msg-v1:${inboxId}`, [usage]);
+const MSG_INFO = 'noneknow-inbox-msg-v1';
+/** Must match SENDER_INFO in lib/inbox-server-crypto.ts. */
+const SENDER_INFO = 'noneknow-inbox-sender-v1';
+
+async function messageKey(
+  sharedBits: Bytes,
+  ephemeralRaw: Bytes,
+  inboxId: string,
+  usage: KeyUsage,
+  info = MSG_INFO,
+) {
+  return hkdfAesKey(sharedBits, ephemeralRaw, `${info}:${inboxId}`, [usage]);
 }
 
 export async function encryptToInbox(plaintext: string, publicKeyB64: string, inboxId: string) {
@@ -242,14 +252,44 @@ export async function decryptFromInbox(
   ephemeralPublicKey: string,
   cipher: string,
   inboxId: string,
+  info = MSG_INFO,
 ): Promise<string> {
   const ephRaw = fromB64(ephemeralPublicKey);
   const eph = await crypto.subtle.importKey('raw', ephRaw, EC, false, []);
   const shared = new Uint8Array(
     await crypto.subtle.deriveBits({ name: 'ECDH', public: eph }, privateKey, 256),
   );
-  const key = await messageKey(shared, ephRaw, inboxId, 'decrypt');
+  const key = await messageKey(shared, ephRaw, inboxId, 'decrypt', info);
   return new TextDecoder().decode(await aesDecrypt(key, fromB64(cipher), inboxId));
+}
+
+/** The sender's IP, which the server sealed to the inbox key. */
+export const decryptSender = (
+  privateKey: CryptoKey,
+  sealed: { ephemeralPublicKey: string; cipher: string },
+  inboxId: string,
+) => decryptFromInbox(privateKey, sealed.ephemeralPublicKey, sealed.cipher, inboxId, SENDER_INFO);
+
+/*
+ * An optional sender name travels inside the encrypted message, so the server never
+ * sees it: FRAME + name + NUL + text. A message without a name is plain text, which
+ * is also what every message sent before names existed looks like.
+ */
+const FRAME = '\u0000nk-name\u0000';
+
+export const cleanName = (name: string, max: number) =>
+  name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+
+export function packMessage(text: string, name: string): string {
+  return name ? `${FRAME}${name}\u0000${text}` : text;
+}
+
+export function unpackMessage(plain: string): { name: string | null; text: string } {
+  if (!plain.startsWith(FRAME)) return { name: null, text: plain };
+  const rest = plain.slice(FRAME.length);
+  const cut = rest.indexOf('\u0000');
+  if (cut < 0) return { name: null, text: plain };
+  return { name: rest.slice(0, cut) || null, text: rest.slice(cut + 1) };
 }
 
 /* -------------------------------- strength --------------------------------- */

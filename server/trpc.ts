@@ -1,7 +1,7 @@
 import { initTRPC, TRPCError } from '@trpc/server';
-import { clientId, hit } from '@/lib/rate-limit';
+import { clientId, clientIp, hit } from '@/lib/rate-limit';
 
-export type Context = { client: string };
+export type Context = { client: string; ip: string | null };
 
 const t = initTRPC.context<Context>().create({
   // Never leak stack traces or internals to the browser.
@@ -15,6 +15,7 @@ const t = initTRPC.context<Context>().create({
 
 export const createContext = ({ req }: { req: Request }): Context => ({
   client: clientId(req.headers),
+  ip: clientIp(req.headers),
 });
 
 /**

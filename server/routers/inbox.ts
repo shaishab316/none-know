@@ -20,6 +20,7 @@ import { connectDB } from '@/lib/db';
 import { verifyCaptcha } from '@/lib/captcha';
 import Inbox from '@/models/Inbox';
 import { isAllowedEndpoint, notify, pushEnabled } from '@/lib/push';
+import { sealToInbox } from '@/lib/inbox-server-crypto';
 
 /**
  * Secure inbox router (asymmetric, zero-knowledge).
@@ -132,7 +133,7 @@ export const inboxRouter = router({
     .use(limited('inbox.submit.all', 30, 3600))
     .use(limited('inbox.submit', 5, 3600, byInbox))
     .input(SubmitSchema)
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
     if (!(await verifyCaptcha(input.captchaToken))) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
@@ -140,6 +141,10 @@ export const inboxRouter = router({
       });
     }
     await connectDB();
+    const box = await Inbox.findOne({ _id: input.id, ttl: { $gt: new Date() } }, { publicKey: 1, push: 1 });
+    if (!box) throw notFound();
+    // Shown to the owner only: sealed to the inbox key, never stored in the clear.
+    const sender = ctx.ip ? sealToInbox(ctx.ip, box.publicKey, input.id) : undefined;
     // Atomic: the inbox can never exceed its message limit.
     const updated = await Inbox.updateOne(
       {
@@ -152,6 +157,7 @@ export const inboxRouter = router({
           submissions: {
             ephemeralPublicKey: input.ephemeralPublicKey,
             cipher: input.cipher,
+            ...(sender ? { sender } : {}),
             createdAt: new Date(),
           },
         },
@@ -166,8 +172,7 @@ export const inboxRouter = router({
     // Best effort: a failed notification must never fail the send.
     if (pushEnabled) {
       try {
-        const box = await Inbox.findById(input.id, { push: 1 });
-        const dead = await notify(box?.push ?? []);
+        const dead = await notify(box.push);
         if (dead.length) {
           await Inbox.updateOne({ _id: input.id }, { $pull: { push: { endpoint: { $in: dead } } } });
         }
@@ -201,6 +206,9 @@ export const inboxRouter = router({
           id: s._id.toString(),
           ephemeralPublicKey: s.ephemeralPublicKey,
           cipher: s.cipher,
+          sender: s.sender?.cipher
+            ? { ephemeralPublicKey: s.sender.ephemeralPublicKey, cipher: s.sender.cipher }
+            : null,
           createdAt: s.createdAt,
         })),
       };
@@ -283,6 +291,9 @@ export const inboxRouter = router({
           id: s._id.toString(),
           ephemeralPublicKey: s.ephemeralPublicKey,
           cipher: s.cipher,
+          sender: s.sender?.cipher
+            ? { ephemeralPublicKey: s.sender.ephemeralPublicKey, cipher: s.sender.cipher }
+            : null,
           createdAt: s.createdAt,
         })),
       };

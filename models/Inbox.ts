@@ -27,6 +27,8 @@ export interface IInbox extends Document<string> {
     _id: mongoose.Types.ObjectId;
     ephemeralPublicKey: string;
     cipher: string;
+    /** Sender's IP, encrypted by the server to the inbox public key. */
+    sender?: { ephemeralPublicKey: string; cipher: string };
     createdAt: Date;
   }[];
   ttl: Date;
@@ -69,6 +71,13 @@ const InboxSchema = new Schema<IInbox>(
           {
             ephemeralPublicKey: { type: String, required: true },
             cipher: { type: String, required: true },
+            sender: {
+              type: new Schema(
+                { ephemeralPublicKey: String, cipher: String },
+                { _id: false },
+              ),
+              default: undefined,
+            },
             createdAt: { type: Date, default: () => new Date() },
           },
           { _id: true },

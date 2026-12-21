@@ -18,11 +18,13 @@ import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
 import {
   decryptFromInbox,
+  decryptSender,
   deriveDeleteToken,
   deleteClaimProof,
   importPrivate,
   recoveryAuthToken,
   unwrapPkcs8WithRecovery,
+  unpackMessage,
 } from '@/lib/inbox-crypto';
 import { PHRASE_WORDS, phraseToEntropy, splitWords } from '@/lib/recovery-phrase';
 
@@ -52,13 +54,17 @@ export default function RecoverPage() {
   async function decryptAll(d: Recovered, key: CryptoKey) {
     const out = await Promise.all(
       d.submissions.map(async (s) => {
-        let t: string | null = null;
+        let text: string | null = null;
+        let name: string | null = null;
         try {
-          t = await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, d.id);
+          ({ text, name } = unpackMessage(
+            await decryptFromInbox(key, s.ephemeralPublicKey, s.cipher, d.id),
+          ));
         } catch {
           /* shown as unreadable */
         }
-        return { id: s.id, text: t, at: String(s.createdAt) };
+        const ip = s.sender ? await decryptSender(key, s.sender, d.id).catch(() => null) : null;
+        return { id: s.id, text, name, ip, at: String(s.createdAt) };
       }),
     );
     setMessages(out.reverse());

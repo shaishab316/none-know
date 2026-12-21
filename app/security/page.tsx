@@ -90,6 +90,7 @@ export default function SecurityPage() {
             [FiLock, 'Ciphertext we can’t decrypt'],
             [FiHash, 'A random ID, the view limit and the expiry'],
             [FiClock, 'Rate-limit counters from a keyed IP hash, gone within an hour'],
+            [FiInbox, 'For inbox messages, the sender’s IP, sealed so only the inbox owner can read it'],
           ]}
           note="Everything is deleted at the limit, or after 5 years at most."
         />
@@ -101,7 +102,7 @@ export default function SecurityPage() {
             [FiKey, 'The key. It stays after the # in the link'],
             [FiUserX, 'Who you are. No accounts, no cookies'],
           ]}
-          note="Your browser keeps one flag: that you saw the welcome tour."
+          note="Your browser keeps one flag: that you saw the welcome tour. If you send to an inbox and give a name, it is remembered on your device for next time."
         />
         <Group
           icon={FiShield}
@@ -134,6 +135,7 @@ export default function SecurityPage() {
             [FiLock, 'Your private key is stored only in locked form'],
             [FiShield, 'Two factors unlock it: your private link, plus a password or passkey'],
             [FiHash, 'Senders check your key’s fingerprint before sending'],
+            [FiUsers, 'You see each sender’s IP address and, if they give one, their name. Both are encrypted to your key'],
             [FiLifeBuoy, 'Optional 24-word recovery phrase: its own locked copy, which we can’t read'],
             [FiClock, 'Auto-locks after 5 minutes'],
           ]}

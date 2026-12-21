@@ -4,7 +4,15 @@ import { useState } from 'react';
 import { FiCheck, FiCopy, FiInbox, FiTrash2 } from 'react-icons/fi';
 import { timeAgo, useNow } from '@/lib/time';
 
-export type Msg = { id: string; text: string | null; at: string };
+export type Msg = {
+  id: string;
+  text: string | null;
+  at: string;
+  /** Optional, typed by the sender; not verified. */
+  name?: string | null;
+  /** The IP the message was sent from, as the server saw it. */
+  ip?: string | null;
+};
 
 export const fmt = (d: Date | string) =>
   new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -51,9 +59,21 @@ export default function MessageList({
       {messages.map((m) => (
         <li key={m.id} className="pop overflow-hidden rounded-xl border border-line bg-bg">
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-1.5">
-            <time dateTime={m.at} title={fmt(m.at)} className="text-xs text-muted">
-              {timeAgo(m.at, now)}
-            </time>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs">
+              {m.name && (
+                <span className="max-w-48 truncate font-semibold" title="Name given by the sender">
+                  {m.name}
+                </span>
+              )}
+              {m.ip && (
+                <span className="font-mono text-muted" title="Sent from this IP address">
+                  {m.ip}
+                </span>
+              )}
+              <time dateTime={m.at} title={fmt(m.at)} className="text-muted">
+                {timeAgo(m.at, now)}
+              </time>
+            </div>
             <div className="flex items-center gap-1">
               {confirming === m.id ? (
                 <>

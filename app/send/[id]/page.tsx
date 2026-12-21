@@ -3,17 +3,20 @@
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiCheck, FiLock, FiSlash } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiGlobe, FiLock, FiSlash } from 'react-icons/fi';
 import KeyBadge from '@/components/inbox/KeyBadge';
 import { Panel, Status, ghostBtn, primaryBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
 import TermsCheck from '@/components/TermsCheck';
 import { CheckGroup } from '@/components/CheckRow';
 import FocusField from '@/components/FocusField';
-import { MAX_MESSAGE_BYTES, byteLength, formatBytes } from '@/lib/limits';
+import { MAX_INBOX_CHARS, MAX_SENDER_NAME } from '@/lib/limits';
 import { friendlyError } from '@/lib/errors';
 import { trpc } from '@/utils/trpc';
-import { encryptToInbox, fingerprint } from '@/lib/inbox-crypto';
+import { cleanName, encryptToInbox, fingerprint, packMessage } from '@/lib/inbox-crypto';
+
+/** The sender's name is remembered on this device only, for the next message. */
+const NAME_KEY = 'noneknow.senderName';
 
 const subscribe = (cb: () => void) => {
   window.addEventListener('hashchange', cb);
@@ -31,11 +34,22 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
 
   const [fp, setFp] = useState<{ full: string; short: string } | null>(null);
   const [text, setText] = useState('');
+  const [name, setName] = useState('');
   const [captcha, setCaptcha] = useState('');
   const [agree, setAgree] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(NAME_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after hydration
+      if (saved) setName(saved);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
 
   const publicKey = info.data?.publicKey;
   useEffect(() => {
@@ -122,8 +136,8 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
     );
   }
 
-  const bytes = byteLength(text);
-  const tooLong = bytes > MAX_MESSAGE_BYTES;
+  const chars = text.length;
+  const tooLong = chars > MAX_INBOX_CHARS;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -131,8 +145,19 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
     setBusy(true);
     setError('');
     try {
-      const { ephemeralPublicKey, cipher } = await encryptToInbox(text, publicKey, id);
+      const who = cleanName(name, MAX_SENDER_NAME);
+      const { ephemeralPublicKey, cipher } = await encryptToInbox(
+        packMessage(text, who),
+        publicKey,
+        id,
+      );
       await submit.mutateAsync({ id, ephemeralPublicKey, cipher, captchaToken: captcha });
+      try {
+        if (who) localStorage.setItem(NAME_KEY, who);
+        else localStorage.removeItem(NAME_KEY);
+      } catch {
+        /* storage blocked */
+      }
       setText('');
       setSent(true);
     } catch (err) {
@@ -161,6 +186,24 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
 
       <form onSubmit={onSubmit} className="mt-5 space-y-5">
         <div>
+          <label htmlFor="sender-name" className="mb-2 block text-sm font-medium">
+            Your name <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            id="sender-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={MAX_SENDER_NAME}
+            autoComplete="name"
+            placeholder="So they know who it’s from"
+            className="min-h-12 w-full rounded-lg border border-line bg-bg px-4 text-[15px] outline-none transition-colors placeholder:text-muted/70 focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/30"
+          />
+          <p className="mt-1.5 text-xs text-muted">
+            Encrypted with your message. Remembered on this device for next time.
+          </p>
+        </div>
+
+        <div>
           <FocusField
             id="msg"
             label="Your message"
@@ -168,17 +211,23 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
             onChange={setText}
             placeholder="Write the password, key or note"
             invalid={tooLong}
+            maxLength={MAX_INBOX_CHARS}
             meta={
               <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
-                {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
+                {chars.toLocaleString()} / {MAX_INBOX_CHARS.toLocaleString()}
               </span>
             }
           />
           {tooLong && (
             <p role="alert" className="mt-3 text-sm text-danger">
-              Too long by {formatBytes(bytes - MAX_MESSAGE_BYTES)}. Send it in parts.
+              Too long by {(chars - MAX_INBOX_CHARS).toLocaleString()} characters. Send it in
+              parts.
             </p>
           )}
+          <p className="mt-2 flex items-start gap-2 text-xs text-muted">
+            <FiGlobe className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            The owner will see the IP address you send from. Only they can read it.
+          </p>
         </div>
 
         <Turnstile

@@ -19,6 +19,6 @@ share a password securely, send API keys securely, one-time secret link, self-de
 ## Pages
 - https://none-know.vercel.app/ : create a message
 - https://none-know.vercel.app/how-it-works : step-by-step explanation of the zero-knowledge flow
-- https://none-know.vercel.app/inbox : secure inbox: receive secrets end-to-end encrypted (ECDH P-256 + AES-GCM), unlocked only by the owner's password or passkey plus a private link
+- https://none-know.vercel.app/inbox : secure inbox: receive secrets end-to-end encrypted (ECDH P-256 + AES-GCM), unlocked only by the owner's password or passkey plus a private link; the owner sees each sender's IP address (encrypted to the owner's key) and optional name
 - https://none-know.vercel.app/use-cases : share passwords, API keys, .env files, client logins, Wi-Fi codes, recovery codes, private notes
 - https://none-know.vercel.app/security : threat model, what is stored, what is not, honest limitations

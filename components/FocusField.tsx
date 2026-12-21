@@ -27,6 +27,7 @@ export default function FocusField({
   placeholder,
   invalid,
   describedBy,
+  maxLength,
 }: {
   id: string;
   label: string;
@@ -37,6 +38,7 @@ export default function FocusField({
   placeholder?: string;
   invalid?: boolean;
   describedBy?: string;
+  maxLength?: number;
 }) {
   const [open, setOpen] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
@@ -167,6 +169,7 @@ export default function FocusField({
             rows={open ? undefined : 5}
             aria-invalid={invalid}
             aria-describedby={describedBy}
+            maxLength={maxLength}
             required
             spellCheck={false}
             autoComplete="off"
