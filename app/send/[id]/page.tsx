@@ -209,12 +209,9 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
             placeholder="Write the password, key or note"
             invalid={tooLong}
             meta={
-              // Only shown near the limit, so the field stays quiet otherwise.
-              bytes > MAX_MESSAGE_BYTES * 0.9 && (
-                <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
-                  {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
-                </span>
-              )
+              <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
+                {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
+              </span>
             }
           />
           {tooLong && (
