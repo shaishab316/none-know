@@ -35,9 +35,17 @@ type Props = {
   serverEndpoints: string[];
   /** Private link to reopen on tap. Defaults to the current page. */
   manageUrl?: string;
+  /** `row` sits inside a menu: no border of its own. */
+  variant?: 'card' | 'row';
 };
 
-export default function NotifyToggle({ id, authToken, serverEndpoints, manageUrl }: Props) {
+export default function NotifyToggle({
+  id,
+  authToken,
+  serverEndpoints,
+  manageUrl,
+  variant = 'card',
+}: Props) {
   const sub = trpc.inbox.subscribePush.useMutation();
   const unsub = trpc.inbox.unsubscribePush.useMutation();
   const supported = useSyncExternalStore(noopSubscribe, canPush, () => false);
@@ -57,7 +65,7 @@ export default function NotifyToggle({ id, authToken, serverEndpoints, manageUrl
   if (!PUBLIC_KEY) return null;
   if (!supported) {
     return (
-      <p className="text-xs text-muted">
+      <p className={`text-xs text-muted ${variant === 'row' ? 'px-4 py-3' : ''}`}>
         This browser can’t show notifications. On iPhone, add the site to your Home Screen first.
       </p>
     );
@@ -113,7 +121,7 @@ export default function NotifyToggle({ id, authToken, serverEndpoints, manageUrl
   }
 
   return (
-    <div className="rounded-xl border border-line px-4 py-2.5">
+    <div className={variant === 'row' ? 'px-4 py-2' : 'rounded-xl border border-line px-4 py-2.5'}>
       <div className="flex items-center justify-between gap-4">
         <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
           {on ? <FiBell className="text-brand" aria-hidden="true" /> : <FiBellOff aria-hidden="true" />}

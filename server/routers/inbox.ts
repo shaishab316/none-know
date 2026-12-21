@@ -7,6 +7,7 @@ import {
   ClaimDeleteSchema,
   CreateInboxSchema,
   DeleteChallengeSchema,
+  INBOX_PAGE_SIZE,
   DeleteTokenSchema,
   InboxIdSchema,
   MessagesPageSchema,
@@ -79,12 +80,6 @@ async function requireDeleter(id: string, deleteToken: string) {
   if (!sameHash(deleteToken, inbox.deleteHash)) throw notFound();
   return inbox;
 }
-
-/**
- * A message page is at most PAGE × ~135 KB (≈2.7 MB), under the host's response cap.
- * Owners load more as they scroll.
- */
-const PAGE = 20;
 
 type Sealed = { ephemeralPublicKey?: string; cipher?: string } | null | undefined;
 const sealed = (s: Sealed) =>
@@ -328,23 +323,26 @@ export const inboxRouter = router({
     .mutation(async ({ input }) => {
       await requireOwner(input.id, input.authToken);
       await moveLegacyMessages(input.id);
-      const rows = await InboxMessage.find(
-        { inbox: input.id, ...(input.before ? { _id: { $lt: input.before } } : {}) },
-        { ephemeralPublicKey: 1, cipher: 1, sender: 1, createdAt: 1 },
-      )
-        .sort({ _id: -1 })
-        .limit(PAGE + 1)
-        .lean();
-      const page = rows.slice(0, PAGE);
+      const [rows, total] = await Promise.all([
+        InboxMessage.find(
+          { inbox: input.id },
+          { ephemeralPublicKey: 1, cipher: 1, sender: 1, createdAt: 1 },
+        )
+          .sort({ _id: -1 })
+          .skip((input.page ?? 0) * INBOX_PAGE_SIZE)
+          .limit(INBOX_PAGE_SIZE)
+          .lean(),
+        InboxMessage.countDocuments({ inbox: input.id }),
+      ]);
       return {
-        items: page.map((s) => ({
+        total,
+        items: rows.map((s) => ({
           id: s._id.toString(),
           ephemeralPublicKey: s.ephemeralPublicKey,
           cipher: s.cipher,
           sender: sealed(s.sender),
           createdAt: s.createdAt,
         })),
-        next: rows.length > PAGE ? page[page.length - 1]._id.toString() : null,
       };
     }),
 

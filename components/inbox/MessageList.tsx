@@ -1,8 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { FiCheck, FiChevronDown, FiCopy, FiInbox, FiTrash2 } from 'react-icons/fi';
-import Spinner from '@/components/Spinner';
+import {
+  FiCheck,
+  FiChevronLeft,
+  FiChevronRight,
+  FiCopy,
+  FiInbox,
+  FiTrash2,
+} from 'react-icons/fi';
 import { timeAgo, useNow } from '@/lib/time';
 
 export type Msg = {
@@ -25,14 +31,18 @@ export const fmt = (d: Date | string) =>
 export default function MessageList({
   messages,
   onDelete,
-  onMore,
-  loadingMore,
+  pager,
 }: {
   messages: Msg[];
   onDelete: (id: string) => void;
-  /** Set when older messages are left to load. */
-  onMore?: () => void;
-  loadingMore?: boolean;
+  /** Newest first. `page` counts from 0. Hidden when everything fits on one page. */
+  pager?: {
+    page: number;
+    pageSize: number;
+    total: number;
+    loading: boolean;
+    onPage: (page: number) => void;
+  };
 }) {
   const now = useNow();
   const [copied, setCopied] = useState('');
@@ -137,17 +147,54 @@ export default function MessageList({
         </li>
       ))}
     </ul>
-    {onMore && (
+    {pager && pager.total > pager.pageSize && <Pager {...pager} />}
+    </div>
+  );
+}
+
+function Pager({
+  page,
+  pageSize,
+  total,
+  loading,
+  onPage,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  loading: boolean;
+  onPage: (page: number) => void;
+}) {
+  const last = Math.ceil(total / pageSize) - 1;
+  const from = page * pageSize + 1;
+  const to = Math.min(total, from + pageSize - 1);
+  const btn =
+    'flex h-10 w-10 items-center justify-center rounded-lg border border-line hover:bg-surface-2 disabled:opacity-40 disabled:hover:bg-transparent';
+  return (
+    <nav aria-label="Messages pages" className="flex items-center justify-between gap-3 pt-1">
       <button
         type="button"
-        onClick={onMore}
-        disabled={loadingMore}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
+        onClick={() => onPage(page - 1)}
+        disabled={loading || page <= 0}
+        aria-label="Newer messages"
+        title="Newer"
+        className={btn}
       >
-        {loadingMore ? <Spinner /> : <FiChevronDown aria-hidden="true" />}
-        {loadingMore ? 'Loading' : 'Load older messages'}
+        <FiChevronLeft aria-hidden="true" />
       </button>
-    )}
-    </div>
+      <span className={`text-sm tabular-nums text-muted ${loading ? 'opacity-60' : ''}`} aria-live="polite">
+        {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
+      </span>
+      <button
+        type="button"
+        onClick={() => onPage(page + 1)}
+        disabled={loading || page >= last}
+        aria-label="Older messages"
+        title="Older"
+        className={btn}
+      >
+        <FiChevronRight aria-hidden="true" />
+      </button>
+    </nav>
   );
 }

@@ -24,13 +24,14 @@ import {
   openMessages,
   unwrapPkcs8WithRecovery,
 } from '@/lib/inbox-crypto';
+import { INBOX_PAGE_SIZE } from '@/shared/dto/inbox.dto';
 import { PHRASE_WORDS, phraseToEntropy, splitWords } from '@/lib/recovery-phrase';
 
 type Recovered = Awaited<ReturnType<ReturnType<typeof trpc.inbox.recover.useMutation>['mutateAsync']>>;
 
 export default function RecoverPage() {
   const recover = trpc.inbox.recover.useMutation();
-  const page = trpc.inbox.messages.useMutation();
+  const pager = trpc.inbox.messages.useMutation();
   const del = trpc.inbox.deleteSubmission.useMutation();
   const destroy = trpc.inbox.destroy.useMutation();
   const deleteChallenge = trpc.inbox.deleteChallenge.useMutation();
@@ -44,33 +45,34 @@ export default function RecoverPage() {
   const [notice, setNotice] = useState('');
   const [data, setData] = useState<Recovered | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [pageLoading, setPageLoading] = useState(false);
   const [destroyed, setDestroyed] = useState(false);
   // Kept only while this page is open; never stored.
   const session = useRef<{ key: CryptoKey; token: string; deleteToken: string } | null>(null);
 
   const count = splitWords(text).length;
 
-  /** Newest page, or the next older one after `before`. The recovery token is the auth. */
-  async function loadPage(id: string, key: CryptoKey, token: string, before?: string) {
-    const res = await page.mutateAsync({ id, authToken: token, before });
+  /** One page of messages, newest first. The recovery token is the auth. */
+  async function loadPage(id: string, key: CryptoKey, token: string, p: number) {
+    const res = await pager.mutateAsync({ id, authToken: token, page: p });
     const out: Msg[] = await openMessages(key, res.items, id);
-    setMessages((m) => (before ? [...m, ...out] : out));
-    setNext(res.next);
+    setMessages(out);
+    setPage(p);
+    setData((d) => (d ? { ...d, count: res.total } : d));
   }
 
-  async function loadMore() {
+  async function goPage(p: number) {
     const s = session.current;
-    if (!s || !data || !next || loadingMore) return;
-    setLoadingMore(true);
+    if (!s || !data || pageLoading) return;
+    setPageLoading(true);
     setNotice('');
     try {
-      await loadPage(data.id, s.key, s.token, next);
+      await loadPage(data.id, s.key, s.token, p);
     } catch (err) {
-      setNotice(friendlyError(err, 'Couldn’t load more. Check your connection.'));
+      setNotice(friendlyError(err, 'Couldn’t load that page. Check your connection.'));
     } finally {
-      setLoadingMore(false);
+      setPageLoading(false);
     }
   }
 
@@ -89,7 +91,7 @@ export default function RecoverPage() {
     session.current = null;
     setData(null);
     setMessages([]);
-    setNext(null);
+    setPage(0);
     setText('');
     setFileName('');
   }
@@ -102,7 +104,7 @@ export default function RecoverPage() {
     const deleteToken = await deriveDeleteToken(pkcs8);
     session.current = { key, token, deleteToken };
     setData(d);
-    await loadPage(d.id, key, token);
+    await loadPage(d.id, key, token, 0);
     if (!d.deletable) void enableDelete(d.id, key, token, deleteToken);
   }
 
@@ -152,7 +154,7 @@ export default function RecoverPage() {
     try {
       const d = await recover.mutateAsync({ recoveryAuthToken: s.token });
       setData(d);
-      await loadPage(d.id, s.key, s.token);
+      await loadPage(d.id, s.key, s.token, page);
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t refresh. Check your connection.'));
     } finally {
@@ -167,7 +169,9 @@ export default function RecoverPage() {
     try {
       await del.mutateAsync({ id: data.id, deleteToken: s.deleteToken, submissionId: mid });
       setMessages((m) => m.filter((x) => x.id !== mid));
-      setData((d) => (d ? { ...d, count: Math.max(0, d.count - 1) } : d));
+      // Refill this page from the next one (or step back if it is now empty).
+      const lastPage = Math.max(0, Math.ceil((data.count - 1) / INBOX_PAGE_SIZE) - 1);
+      await loadPage(data.id, s.key, s.token, Math.min(page, lastPage)).catch(() => {});
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
     }
@@ -337,8 +341,13 @@ export default function RecoverPage() {
         <MessageList
           messages={messages}
           onDelete={remove}
-          onMore={next ? loadMore : undefined}
-          loadingMore={loadingMore}
+          pager={{
+            page,
+            pageSize: INBOX_PAGE_SIZE,
+            total: data.count,
+            loading: pageLoading,
+            onPage: goPage,
+          }}
         />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">

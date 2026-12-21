@@ -17,6 +17,11 @@ export const SubmissionIdSchema = z.string().regex(/^[a-f0-9]{24}$/);
 export const PublicKeySchema = b64u(87, 87);
 
 export const MAX_INBOX_MESSAGES = 10_000;
+/**
+ * Messages per page in the owner view. A page is at most this × ~135 KB, which
+ * must stay under the host's ~4.5 MB response cap.
+ */
+export const INBOX_PAGE_SIZE = 20;
 export const MIN_PASSWORD_LENGTH = 12;
 
 /** Wrapped copy of the private key under a 24-word phrase, plus the token that proves the phrase. */
@@ -69,11 +74,11 @@ export const ClaimDeleteSchema = z.object({
   deleteToken: DeleteTokenSchema,
 });
 
-/** Owner only. Newest first; pass the last id you got as `before` for the next page. */
+/** Owner only. Newest first; page 0 is the newest INBOX_PAGE_SIZE messages. */
 export const MessagesPageSchema = z.object({
   id: InboxIdSchema,
   authToken: AuthTokenSchema,
-  before: SubmissionIdSchema.optional(),
+  page: z.number().int().min(0).max(Math.ceil(MAX_INBOX_MESSAGES / INBOX_PAGE_SIZE)).optional(),
 });
 
 export const PushSubSchema = z.object({

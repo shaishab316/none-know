@@ -23,7 +23,7 @@ import {
   FiTrash2,
   FiUnlock,
 } from 'react-icons/fi';
-import ActionRow from '@/components/inbox/ActionRow';
+import InboxMenu, { menuRow } from '@/components/inbox/InboxMenu';
 import { timeLeft, useNow } from '@/lib/time';
 import MessageList, { fmt, type Msg } from '@/components/inbox/MessageList';
 import NotifyToggle from '@/components/inbox/NotifyToggle';
@@ -45,6 +45,7 @@ import {
   deleteClaimProof,
   openMessages,
 } from '@/lib/inbox-crypto';
+import { INBOX_PAGE_SIZE } from '@/shared/dto/inbox.dto';
 import { getPasskeyFactor } from '@/lib/passkey';
 
 const AUTO_LOCK_MS = 5 * 60_000;
@@ -77,7 +78,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const ownerTokenB64 = useSyncExternalStore(subscribe, getHash, getServerHash);
 
   const open = trpc.inbox.open.useMutation();
-  const page = trpc.inbox.messages.useMutation();
+  const pager = trpc.inbox.messages.useMutation();
   const del = trpc.inbox.deleteSubmission.useMutation();
   const destroy = trpc.inbox.destroy.useMutation();
   const deleteChallenge = trpc.inbox.deleteChallenge.useMutation();
@@ -89,8 +90,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [privateKey, setPrivateKey] = useState<CryptoKey | null>(null);
   const [deleteToken, setDeleteToken] = useState('');
   const [messages, setMessages] = useState<Msg[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [pageLoading, setPageLoading] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,7 +140,8 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     setPrivateKey(null);
     setDeleteToken('');
     setMessages([]);
-    setNext(null);
+    setPage(0);
+    setTotal(0);
     setPassword('');
     setRecPassword('');
     setWords(null);
@@ -153,25 +156,27 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
 
   useEffect(() => () => clearTimeout(lockTimer.current), []);
 
-  /** Newest page, or the next older one after `before`. Decrypted here. */
-  async function loadPage(key: CryptoKey, token: string, before?: string) {
-    const res = await page.mutateAsync({ id, authToken: token, before });
+  /** One page of messages, newest first. Decrypted here. */
+  async function loadPage(key: CryptoKey, token: string, p: number) {
+    const res = await pager.mutateAsync({ id, authToken: token, page: p });
     const out: Msg[] = await openMessages(key, res.items, id);
-    setMessages((m) => (before ? [...m, ...out] : out));
-    setNext(res.next);
+    setMessages(out);
+    setPage(p);
+    setTotal(res.total);
+    setMeta((m) => (m ? { ...m, count: res.total } : m));
   }
 
-  async function loadMore() {
-    if (!privateKey || !next || loadingMore) return;
-    setLoadingMore(true);
+  async function goPage(p: number) {
+    if (!privateKey || pageLoading) return;
+    setPageLoading(true);
     setNotice('');
     try {
-      await loadPage(privateKey, authToken, next);
+      await loadPage(privateKey, authToken, p);
       armLock();
     } catch (err) {
-      setNotice(friendlyError(err, 'Couldn’t load more. Check your connection.'));
+      setNotice(friendlyError(err, 'Couldn’t load that page. Check your connection.'));
     } finally {
-      setLoadingMore(false);
+      setPageLoading(false);
     }
   }
 
@@ -191,7 +196,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
       setDeleteToken(dt);
       setPrivateKey(key);
       setPassword('');
-      await loadPage(key, authToken);
+      await loadPage(key, authToken, 0);
       armLock();
       if (!meta.deletable) void enableDelete(key, dt);
     } catch {
@@ -237,7 +242,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     try {
       const data = await open.mutateAsync({ id, authToken });
       setMeta(data);
-      await loadPage(privateKey, authToken);
+      await loadPage(privateKey, authToken, page);
       armLock();
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t refresh. Check your connection.'));
@@ -251,7 +256,11 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
     try {
       await del.mutateAsync({ id, deleteToken, submissionId: mid });
       setMessages((m) => m.filter((x) => x.id !== mid));
-      setMeta((m) => (m ? { ...m, count: Math.max(0, m.count - 1) } : m));
+      // Refill this page from the next one (or step back if it is now empty).
+      const lastPage = Math.max(0, Math.ceil((total - 1) / INBOX_PAGE_SIZE) - 1);
+      if (privateKey) {
+        await loadPage(privateKey, authToken, Math.min(page, lastPage)).catch(() => {});
+      }
       armLock();
     } catch (err) {
       setNotice(friendlyError(err, 'Couldn’t delete that message. Try again.'));
@@ -472,7 +481,9 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
                 className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover"
               >
                 {linkCopied ? <FiCheck aria-hidden="true" /> : <FiSend aria-hidden="true" />}
-                <span aria-live="polite">{linkCopied ? 'Copied' : 'Send link'}</span>
+                <span aria-live="polite" className={linkCopied ? '' : 'sr-only sm:not-sr-only'}>
+                  {linkCopied ? 'Copied' : 'Send link'}
+                </span>
               </button>
             )}
             <button
@@ -494,6 +505,46 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
             >
               <FiLock aria-hidden="true" />
             </button>
+            <InboxMenu>
+              {(close) => (
+                <>
+                  {meta.pushAvailable && (
+                    <NotifyToggle
+                      id={id}
+                      authToken={authToken}
+                      serverEndpoints={meta.pushEndpoints}
+                      variant="row"
+                    />
+                  )}
+                  {!meta.hasRecovery && !words && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdding(true);
+                        close();
+                      }}
+                      className={menuRow}
+                    >
+                      <FiFileText className="text-muted" aria-hidden="true" /> Add recovery file
+                    </button>
+                  )}
+                  <div className="px-4 py-3 text-xs text-muted">
+                    Fingerprint
+                    <span className="mt-1 block font-mono text-fg">{fp}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      destroyInbox();
+                    }}
+                    className={`${menuRow} text-danger hover:bg-danger-soft`}
+                  >
+                    <FiTrash2 aria-hidden="true" /> Delete inbox
+                  </button>
+                </>
+              )}
+            </InboxMenu>
           </div>
         </div>
 
@@ -518,111 +569,78 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           </p>
         )}
 
+        {words && (
+          <div className="pop space-y-3 rounded-xl border border-line p-5">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <FiFileText className="text-brand" aria-hidden="true" /> Your recovery file
+            </h2>
+            <PhraseDownload words={words} label={fp} />
+            <button
+              type="button"
+              onClick={() => setWords(null)}
+              className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+            >
+              Done
+            </button>
+          </div>
+        )}
+
+        {adding && !words && (
+          <form onSubmit={addRecovery} className="pop space-y-4 rounded-xl border border-line p-4">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <FiFileText className="text-brand" aria-hidden="true" /> Add a recovery file
+            </h2>
+            {meta.method === 'password' ? (
+              <div>
+                <label htmlFor="rpw" className="mb-2 block text-sm text-muted">
+                  Confirm your password
+                </label>
+                <input
+                  id="rpw"
+                  type="password"
+                  value={recPassword}
+                  onChange={(e) => setRecPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoFocus
+                  required
+                  className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-muted">You’ll confirm with your passkey.</p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={busy || (meta.method === 'password' && !recPassword)}
+                className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
+              >
+                {busy ? <Spinner /> : <FiFileText aria-hidden="true" />} Create file
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdding(false);
+                  setError('');
+                }}
+                className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
         <MessageList
           messages={messages}
           onDelete={remove}
-          onMore={next ? loadMore : undefined}
-          loadingMore={loadingMore}
+          pager={{ page, pageSize: INBOX_PAGE_SIZE, total, loading: pageLoading, onPage: goPage }}
         />
-
-        <div className="space-y-3 border-t border-line pt-6">
-          {meta.pushAvailable && (
-            <NotifyToggle id={id} authToken={authToken} serverEndpoints={meta.pushEndpoints} />
-          )}
-
-          {words && (
-            <div className="pop space-y-3 rounded-xl border border-line p-5">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <FiFileText className="text-brand" aria-hidden="true" /> Your recovery file
-              </h2>
-              <PhraseDownload words={words} label={fp} />
-            </div>
-          )}
-
-          {!meta.hasRecovery && !words && (
-            <div>
-              {adding ? (
-                <form onSubmit={addRecovery} className="space-y-4 rounded-xl border border-line p-4">
-                  <h2 className="flex items-center gap-2 font-semibold">
-                    <FiFileText className="text-brand" aria-hidden="true" /> Add a recovery file
-                  </h2>
-                  {meta.method === 'password' ? (
-                    <div>
-                      <label htmlFor="rpw" className="mb-2 block text-sm text-muted">
-                        Confirm your password
-                      </label>
-                      <input
-                        id="rpw"
-                        type="password"
-                        value={recPassword}
-                        onChange={(e) => setRecPassword(e.target.value)}
-                        autoComplete="current-password"
-                        autoFocus
-                        required
-                        className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
-                      />
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted">You’ll confirm with your passkey.</p>
-                  )}
-                  {error && (
-                    <p role="alert" className="text-sm text-danger">
-                      {error}
-                    </p>
-                  )}
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={busy || (meta.method === 'password' && !recPassword)}
-                      className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
-                    >
-                      {busy ? <Spinner /> : <FiFileText aria-hidden="true" />} Create file
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAdding(false);
-                        setError('');
-                      }}
-                      className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <ActionRow
-                  icon={FiFileText}
-                  title="Recovery file"
-                  hint="Backup if you lose access"
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => setAdding(true)}
-                      className="min-h-11 shrink-0 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
-                    >
-                      Add
-                    </button>
-                  }
-                />
-              )}
-            </div>
-          )}
-
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted">
-          <span>
-            Fingerprint <span className="font-mono">{fp}</span>
-          </span>
-          <button
-            type="button"
-            onClick={destroyInbox}
-            className="flex min-h-9 items-center gap-1.5 font-medium text-danger hover:underline"
-          >
-            <FiTrash2 aria-hidden="true" /> Delete inbox
-          </button>
-        </div>
       </div>
     </Panel>
   );
