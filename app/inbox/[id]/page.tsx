@@ -497,7 +497,6 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           <ActionRow
             icon={FiSend}
             title="Send link"
-            hint="Share to receive"
             copyValue={sendLink}
           />
         )}
@@ -604,7 +603,7 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">
           <span>
-            Fingerprint <span className="font-mono">{fp}</span> · locks after 5 min idle
+            Fingerprint <span className="font-mono">{fp}</span>
           </span>
           <button
             type="button"

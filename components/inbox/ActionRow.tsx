@@ -18,7 +18,7 @@ export default function ActionRow({
 }: {
   icon: IconType;
   title: string;
-  hint: string;
+  hint?: string;
   copyValue?: string;
   action?: React.ReactNode;
 }) {
@@ -45,7 +45,7 @@ export default function ActionRow({
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-medium leading-tight">{title}</p>
-          <p className="mt-0.5 text-sm text-muted">{hint}</p>
+          {hint && <p className="mt-0.5 text-sm text-muted">{hint}</p>}
         </div>
         {copyValue ? (
           <button

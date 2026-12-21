@@ -113,25 +113,19 @@ export default function NotifyToggle({ id, authToken, serverEndpoints, manageUrl
   }
 
   return (
-    <div className="rounded-xl border border-line p-4">
+    <div className="rounded-xl border border-line px-4 py-2.5">
       <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            {on ? <FiBell className="text-brand" aria-hidden="true" /> : <FiBellOff aria-hidden="true" />}
-            Notify me of new messages
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                on ? 'bg-brand/15 text-brand' : 'bg-surface-2 text-muted'
-              }`}
-            >
-              {on ? 'On' : 'Off'}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            A ping with no content. Your browser’s push service learns that a message arrived, never what it says.
-            {on ? ' Turning this off also removes the private link saved on this device.' : ''}
-          </p>
-        </div>
+        <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          {on ? <FiBell className="text-brand" aria-hidden="true" /> : <FiBellOff aria-hidden="true" />}
+          Notifications
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+              on ? 'bg-brand/15 text-brand' : 'bg-surface-2 text-muted'
+            }`}
+          >
+            {on ? 'On' : 'Off'}
+          </span>
+        </p>
         <button
           type="button"
           onClick={on ? disable : enable}

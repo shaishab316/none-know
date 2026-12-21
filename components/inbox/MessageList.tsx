@@ -50,12 +50,9 @@ export default function MessageList({
 
   if (messages.length === 0) {
     return (
-      <div className="flex flex-col items-center rounded-xl border border-dashed border-line px-6 py-10 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
-          <FiInbox className="h-6 w-6" aria-hidden="true" />
-        </span>
-        <p className="mt-4 font-medium">No messages yet</p>
-        <p className="mt-1 text-sm text-muted">Share your send link to receive one.</p>
+      <div className="flex flex-col items-center rounded-xl border border-dashed border-line px-6 py-8 text-center">
+        <FiInbox className="h-6 w-6 text-muted" aria-hidden="true" />
+        <p className="mt-3 text-sm text-muted">No messages yet</p>
       </div>
     );
   }
