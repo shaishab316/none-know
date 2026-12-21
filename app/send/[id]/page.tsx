@@ -3,7 +3,7 @@
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { FiAlertTriangle, FiCheck, FiGlobe, FiLock, FiSlash } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheck, FiLock, FiSlash } from 'react-icons/fi';
 import KeyBadge from '@/components/inbox/KeyBadge';
 import { Panel, Status, ghostBtn, primaryBtn } from '@/components/Panel';
 import Spinner from '@/components/Spinner';
@@ -176,9 +176,6 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
   return (
     <Panel>
       <h1 className="text-xl font-semibold tracking-tight">Send a secure message</h1>
-      <p className="mt-2 text-sm text-muted">
-        Encrypted on your device. Only the owner can read it.
-      </p>
 
       <div className="mt-5">
         <KeyBadge verified={status === 'verified'} fingerprint={fp.short} />
@@ -186,21 +183,21 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
 
       <form onSubmit={onSubmit} className="mt-5 space-y-5">
         <div>
-          <label htmlFor="sender-name" className="mb-2 block text-sm font-medium">
-            Your name <span className="font-normal text-muted">(optional)</span>
-          </label>
+          <div className="mb-2 flex items-center justify-between gap-4">
+            <label htmlFor="sender-name" className="text-sm font-medium">
+              Your name
+            </label>
+            <span className="text-xs text-muted">Optional</span>
+          </div>
           <input
             id="sender-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={MAX_SENDER_NAME}
             autoComplete="name"
-            placeholder="So they know who it’s from"
+            placeholder="Anonymous"
             className="min-h-12 w-full rounded-lg border border-line bg-bg px-4 text-[15px] outline-none transition-colors placeholder:text-muted/70 focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/30"
           />
-          <p className="mt-1.5 text-xs text-muted">
-            Encrypted with your message. Remembered on this device for next time.
-          </p>
         </div>
 
         <div>
@@ -212,9 +209,12 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
             placeholder="Write the password, key or note"
             invalid={tooLong}
             meta={
-              <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
-                {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
-              </span>
+              // Only shown near the limit, so the field stays quiet otherwise.
+              bytes > MAX_MESSAGE_BYTES * 0.9 && (
+                <span className={tooLong ? 'font-medium text-danger' : 'text-muted'}>
+                  {formatBytes(bytes)} / {formatBytes(MAX_MESSAGE_BYTES)}
+                </span>
+              )
             }
           />
           {tooLong && (
@@ -222,10 +222,6 @@ export default function SendPage({ params }: { params: Promise<{ id: string }> }
               Too long by {formatBytes(bytes - MAX_MESSAGE_BYTES)}. Send it in parts.
             </p>
           )}
-          <p className="mt-2 flex items-start gap-2 text-xs text-muted">
-            <FiGlobe className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            The owner will see the IP address you send from. Only they can read it.
-          </p>
         </div>
 
         <Turnstile
