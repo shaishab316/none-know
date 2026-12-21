@@ -11,7 +11,7 @@ import {
 import Link from 'next/link';
 import {
   FiAlertTriangle,
-  FiClock,
+  FiCheck,
   FiEye,
   FiEyeOff,
   FiFileText,
@@ -104,6 +104,8 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
   const [words, setWords] = useState<string[] | null>(null);
   const [destroyed, setDestroyed] = useState(false);
   const [notice, setNotice] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkBlocked, setLinkBlocked] = useState(false);
   const loaded = useRef(false);
   const lockTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -214,6 +216,17 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
       setMeta((m) => (m ? { ...m, deletable: true } : m));
     } catch {
       /* deleting stays off; the server explains if they try */
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(sendLink);
+      setLinkCopied(true);
+      setLinkBlocked(false);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setLinkBlocked(true); // clipboard blocked: show it so it can be selected
     }
   }
 
@@ -439,65 +452,59 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Inbox</h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
-              <FiClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span title={fmt(meta.expiresAt)}>Expires in {timeLeft(meta.expiresAt, now)}</span>
+            <p className="mt-1 text-sm text-muted tabular-nums">
+              {meta.count >= meta.maxMessages ? (
+                <span className="font-medium text-danger">Full</span>
+              ) : (
+                <>
+                  {meta.count.toLocaleString()} of {meta.maxMessages.toLocaleString()} messages
+                </>
+              )}
+              {' · '}
+              <span title={fmt(meta.expiresAt)}>expires in {timeLeft(meta.expiresAt, now)}</span>
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
+            {sendLink && (
+              <button
+                type="button"
+                onClick={copyLink}
+                className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-brand-fg hover:bg-brand-hover"
+              >
+                {linkCopied ? <FiCheck aria-hidden="true" /> : <FiSend aria-hidden="true" />}
+                <span aria-live="polite">{linkCopied ? 'Copied' : 'Send link'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={refresh}
               disabled={busy}
               aria-label="Refresh"
-              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60"
+              title="Refresh"
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-line hover:bg-surface-2 disabled:opacity-60"
             >
               <FiRefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" />
-              <span className="hidden sm:inline">Refresh</span>
             </button>
             <button
               type="button"
               onClick={lock}
               aria-label="Lock"
-              className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-surface-2"
+              title="Lock"
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-line hover:bg-surface-2"
             >
               <FiLock aria-hidden="true" />
-              <span className="hidden sm:inline">Lock</span>
             </button>
           </div>
         </div>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="font-medium tabular-nums">
-              {meta.count.toLocaleString()} of {meta.maxMessages.toLocaleString()} messages
-            </span>
-            {meta.count >= meta.maxMessages && (
-              <span className="text-xs font-medium text-danger">Full</span>
-            )}
-          </div>
-          <div
-            role="progressbar"
-            aria-label="Inbox capacity"
-            aria-valuemin={0}
-            aria-valuemax={meta.maxMessages}
-            aria-valuenow={meta.count}
-            className="h-1.5 overflow-hidden rounded-full bg-surface-2"
-          >
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                meta.count >= meta.maxMessages ? 'bg-danger' : 'bg-brand'
-              }`}
-              style={{ width: `${Math.min(100, (meta.count / meta.maxMessages) * 100)}%` }}
-            />
-          </div>
-        </div>
-
-        {sendLink && (
-          <ActionRow
-            icon={FiSend}
-            title="Send link"
-            copyValue={sendLink}
+        {linkBlocked && (
+          <input
+            readOnly
+            value={sendLink}
+            aria-label="Send link"
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2.5 font-mono text-xs"
           />
         )}
 
@@ -518,90 +525,93 @@ export default function OwnerInboxPage({ params }: { params: Promise<{ id: strin
           loadingMore={loadingMore}
         />
 
-        {meta.pushAvailable && (
-          <NotifyToggle id={id} authToken={authToken} serverEndpoints={meta.pushEndpoints} />
-        )}
+        <div className="space-y-3 border-t border-line pt-6">
+          {meta.pushAvailable && (
+            <NotifyToggle id={id} authToken={authToken} serverEndpoints={meta.pushEndpoints} />
+          )}
 
-        {words && (
-          <div className="pop space-y-3 rounded-xl border border-line p-5">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <FiFileText className="text-brand" aria-hidden="true" /> Your recovery file
-            </h2>
-            <PhraseDownload words={words} label={fp} />
-          </div>
-        )}
+          {words && (
+            <div className="pop space-y-3 rounded-xl border border-line p-5">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <FiFileText className="text-brand" aria-hidden="true" /> Your recovery file
+              </h2>
+              <PhraseDownload words={words} label={fp} />
+            </div>
+          )}
 
-        {!meta.hasRecovery && !words && (
-          <div>
-            {adding ? (
-              <form onSubmit={addRecovery} className="space-y-4 rounded-xl border border-line p-4">
-                <h2 className="flex items-center gap-2 font-semibold">
-                  <FiFileText className="text-brand" aria-hidden="true" /> Add a recovery file
-                </h2>
-                {meta.method === 'password' ? (
-                  <div>
-                    <label htmlFor="rpw" className="mb-2 block text-sm text-muted">
-                      Confirm your password
-                    </label>
-                    <input
-                      id="rpw"
-                      type="password"
-                      value={recPassword}
-                      onChange={(e) => setRecPassword(e.target.value)}
-                      autoComplete="current-password"
-                      autoFocus
-                      required
-                      className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
-                    />
+          {!meta.hasRecovery && !words && (
+            <div>
+              {adding ? (
+                <form onSubmit={addRecovery} className="space-y-4 rounded-xl border border-line p-4">
+                  <h2 className="flex items-center gap-2 font-semibold">
+                    <FiFileText className="text-brand" aria-hidden="true" /> Add a recovery file
+                  </h2>
+                  {meta.method === 'password' ? (
+                    <div>
+                      <label htmlFor="rpw" className="mb-2 block text-sm text-muted">
+                        Confirm your password
+                      </label>
+                      <input
+                        id="rpw"
+                        type="password"
+                        value={recPassword}
+                        onChange={(e) => setRecPassword(e.target.value)}
+                        autoComplete="current-password"
+                        autoFocus
+                        required
+                        className="w-full rounded-lg border border-line bg-bg px-4 py-3.5 transition-colors focus:border-brand focus:bg-surface"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted">You’ll confirm with your passkey.</p>
+                  )}
+                  {error && (
+                    <p role="alert" className="text-sm text-danger">
+                      {error}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy || (meta.method === 'password' && !recPassword)}
+                      className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
+                    >
+                      {busy ? <Spinner /> : <FiFileText aria-hidden="true" />} Create file
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdding(false);
+                        setError('');
+                      }}
+                      className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                ) : (
-                  <p className="text-sm text-muted">You’ll confirm with your passkey.</p>
-                )}
-                {error && (
-                  <p role="alert" className="text-sm text-danger">
-                    {error}
-                  </p>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={busy || (meta.method === 'password' && !recPassword)}
-                    className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg hover:bg-brand-hover disabled:opacity-50"
-                  >
-                    {busy ? <Spinner /> : <FiFileText aria-hidden="true" />} Create file
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdding(false);
-                      setError('');
-                    }}
-                    className="min-h-11 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <ActionRow
-                icon={FiFileText}
-                title="Recovery file"
-                hint="Backup if you lose access"
-                action={
-                  <button
-                    type="button"
-                    onClick={() => setAdding(true)}
-                    className="min-h-11 shrink-0 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
-                  >
-                    Add
-                  </button>
-                }
-              />
-            )}
-          </div>
-        )}
+                </form>
+              ) : (
+                <ActionRow
+                  icon={FiFileText}
+                  title="Recovery file"
+                  hint="Backup if you lose access"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setAdding(true)}
+                      className="min-h-11 shrink-0 rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface-2"
+                    >
+                      Add
+                    </button>
+                  }
+                />
+              )}
+            </div>
+          )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-muted">
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted">
           <span>
             Fingerprint <span className="font-mono">{fp}</span>
           </span>
